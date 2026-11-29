@@ -395,6 +395,20 @@ yarn gen:types   # regenerate src/types/openapi.ts from spec/openapi.json
 
 `test/contract/coverage.test.ts` loads `spec/openapi.json` and fails when an operation has no SDK method. To follow a new contract, replace `spec/openapi.json`, run `yarn gen:types` and map the new operations. Live contract tests run only when `CORVO_API_KEY` and `CORVO_BASE_URL` point to a reachable instance.
 
+## Publishing a release
+
+Releases are published by GitHub Actions with [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers). There is no npm token to store or rotate.
+
+1. **One-time setup** on npmjs.com: open the package `corvo-nfse-node` → Settings → Trusted Publisher → GitHub Actions, and fill in organization `corvo-technology`, repository `corvo-nfse-node`, workflow filename `publish.yml` (leave environment empty).
+2. **Prepare the version** in a pull request: bump `version` in `package.json` and add the entry to `CHANGELOG.md`.
+3. **After the merge**, create and push the tag:
+
+   ```bash
+   git tag vX.Y.Z && git push origin vX.Y.Z
+   ```
+
+   The `Publish` workflow checks that the tag matches `package.json`, runs lint, typecheck, tests and build, and publishes to npm.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
