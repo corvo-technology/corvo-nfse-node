@@ -84,10 +84,14 @@ export function registerCompanies(program: Command): void {
 
 	commonOptions(nfe.command("get").description("Show the NF-e settings and what is missing"))
 		.argument("<companyId>")
+		.option("--check-sefaz", "ask the SEFAZ now and fill readiness with the live answer")
 		.action(async function (this: Command, companyId: string) {
-			const opts = this.opts() as CliOptions;
+			const opts = this.opts() as CliOptions & { checkSefaz?: boolean };
 			const client = buildClient(opts);
-			const result = await client.companies.nfeSettings.get(companyId);
+			const result = await client.companies.nfeSettings.get(
+				companyId,
+				opts.checkSefaz ? { check: "sefaz" } : {},
+			);
 			if (result.error) fail(result.error, Boolean(opts.json));
 			process.stdout.write(`${JSON.stringify(result.data, null, 2)}\n`);
 		});

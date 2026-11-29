@@ -37,15 +37,19 @@ export interface AccountantSettingsUpdate {
 export interface ApiError {
 	/** Stable machine-readable code: branch on it, not on `message`. Codes start with `ERROR_` and the list can grow, so treat an unknown code as its HTTP status. A few feature codes have no prefix (`CNPJ_INVALID`, `CHECKOUT_INVALID`, `PACKAGE_TOO_LARGE`, ...); they are described on the operation. */
 	code: string;
-	/** Extra data. For `ERROR_VALIDATION`: a list of `{ field, code, message }`. */
+	/** Extra data. For `ERROR_VALIDATION`: a list of `{ field, code, message }`. For `ERROR_EXTERNAL_ID_AMBIGUOUS`: a list of `{ id, type, status, createdAt }`, one per note. */
 	details?:
 		| {
 				[key: string]: unknown;
 		  }
 		| Array<{
 				code?: string;
+				createdAt?: string;
 				field?: string;
+				id?: string;
 				message?: string;
+				status?: string;
+				type?: "nfse" | "nfe" | "nfce";
 		  }>;
 	/** Short HTTP label, for example `Not Found`. */
 	error?: string;
@@ -206,6 +210,11 @@ export interface CalculationTrace {
 	step: string;
 }
 
+export interface CalculationWarning {
+	code: string;
+	message: string;
+}
+
 export interface CancelInvoice {
 	/** Required (15–255 characters) to cancel an authorized NFS-e or an invoice being issued (processing); optional for a queued invoice. */
 	description?: string;
@@ -339,6 +348,11 @@ export interface CompleteCustomer {
 export interface ConfirmDpsNumbering {
 	/** Optional. The last DPS number already used: the next note takes the following one. Omit it to keep the numbering as it is. */
 	lastNumber?: number;
+}
+
+export interface CorrectNfe {
+	/** The correction to consider: 15 to 1000 characters (`CORRECTION_LENGTH`). It cannot change values, taxes, the parties or the dates. */
+	correction: string;
 }
 
 export interface CreateCompany {
@@ -889,6 +903,14 @@ export interface IntegrationRuleInput {
 	externalProductId?: string | null;
 	sendEmail: boolean;
 	service: InvoiceService;
+}
+
+export interface InutilizeNfe {
+	companyId: string;
+	end: number;
+	justification: string;
+	series: number;
+	start: number;
 }
 
 export interface Invoice {
@@ -1763,6 +1785,48 @@ export interface ProductCalculateRequest {
 	items: Array<CalculateItem>;
 	recipient?: CalculateRecipient;
 	type: "nfe" | "nfce";
+}
+
+export interface ProductCalculation {
+	items: Array<{
+		approximateTaxes: {
+			federal: string;
+			municipal: string;
+			percent: string;
+			source: "IBPT";
+			state: string;
+			total: string;
+			version: string;
+		} | null;
+		/** The IBS/CBS group of the item; null while the NF-e does not require it. */
+		ibsCbs: {
+			[key: string]: unknown;
+		} | null;
+		icmsSn: {
+			csosn: string;
+			/** Credit rate, CSOSN 101 only. */
+			pCredSN?: string;
+			/** Credit amount, CSOSN 101 only. */
+			vCredICMSSN?: string;
+		};
+		nItem: number;
+		/** Item amount, 2 decimal places. */
+		vProd: string;
+		/** Approximate taxes of the item (Lei 12.741/2012): the value you sent, or the IBPT total; null when unknown. */
+		vTotTrib: string | null;
+		warnings: Array<CalculationWarning>;
+	}>;
+	totals: {
+		ibsCbs: {
+			[key: string]: unknown;
+		} | null;
+		vCredICMSSN: string;
+		vProd: string;
+		vTotTrib: string | null;
+		vTotTribPercent: string | null;
+	};
+	/** Warnings that belong to no single item. */
+	warnings: Array<CalculationWarning>;
 }
 
 export interface PurchasePreview {

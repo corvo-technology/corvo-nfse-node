@@ -157,7 +157,7 @@ describe("invoices.cancel", () => {
 		);
 		const res = await corvo.invoices.cancel(ID, { reason: "issue_error", description: "short" });
 		expect(res.error?.status).toBe(422);
-		expect(res.error?.details?.[0].field).toBe("description");
+		expect(res.error?.details?.[0]).toHaveProperty("field", "description");
 	});
 });
 

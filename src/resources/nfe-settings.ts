@@ -6,11 +6,13 @@ import type { NfeSettings, NfeSettingsUpdateParams } from "../types/nfe";
 export class NfeSettingsResource {
 	constructor(private readonly http: HttpTransport) {}
 
-	/** `missing` lists what the company still needs before it can issue; `readiness` is the SEFAZ check. */
-	get(companyId: string): Promise<Result<NfeSettings>> {
+	/** `missing` lists what the company still needs before it can issue; `readiness` is the SEFAZ check.
+	 * `check: "sefaz"` asks the SEFAZ now and fills `readiness` with the live answer. */
+	get(companyId: string, options: { check?: "sefaz" } = {}): Promise<Result<NfeSettings>> {
 		return this.http.request<NfeSettings>({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(companyId)}/nfe-settings`,
+			query: { check: options.check },
 		});
 	}
 

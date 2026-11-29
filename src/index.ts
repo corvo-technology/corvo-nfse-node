@@ -5,6 +5,8 @@ export {
 	CorvoApiError,
 	type CorvoApiErrorInit,
 	type CorvoErrorDetail,
+	type CorvoErrorDetailItem,
+	type CorvoExternalIdMatch,
 	type Result,
 } from "./error";
 export { CorvoWebhooks } from "./webhooks";
@@ -73,6 +75,7 @@ export type {
 	NfeValidateParams,
 	NfeValidation,
 	ProductCalculateParams,
+	ProductCalculation,
 } from "./types/nfe";
 export type { Certificate, CertificateUploadParams } from "./types/certificate";
 export type {

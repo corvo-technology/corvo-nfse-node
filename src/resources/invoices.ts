@@ -39,6 +39,7 @@ import type {
 	NfeValidateParams,
 	NfeValidation,
 	ProductCalculateParams,
+	ProductCalculation,
 } from "../types/nfe";
 import type { Schedule } from "../types/schedule";
 
@@ -109,10 +110,12 @@ export class InvoicesResource {
 	 * Pre-emission tax estimate (`POST /invoices/calculate`): nothing is issued, stored or charged.
 	 * A fiscal problem is not an error: it comes back with `status: "blocked"`.
 	 */
+	calculate(params: ProductCalculateParams): Promise<Result<ProductCalculation>>;
+	calculate(params: InvoiceCreateParams): Promise<Result<InvoiceCalculation>>;
 	calculate(
 		params: InvoiceCreateParams | ProductCalculateParams,
-	): Promise<Result<InvoiceCalculation>> {
-		return this.http.request<InvoiceCalculation>({
+	): Promise<Result<InvoiceCalculation | ProductCalculation>> {
+		return this.http.request<InvoiceCalculation | ProductCalculation>({
 			method: "POST",
 			path: "/invoices/calculate",
 			body: params,

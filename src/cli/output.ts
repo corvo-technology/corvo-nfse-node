@@ -32,7 +32,8 @@ export function formatError(error: CorvoApiError): string {
 	const lines = [`${error.code}: ${error.message} (HTTP ${error.status || "no response"})`];
 	if (error.requestId) lines.push(`requestId: ${error.requestId}`);
 	for (const detail of error.details ?? []) {
-		lines.push(`  ${detail.field} — ${detail.code}: ${detail.message}`);
+		if ("field" in detail) lines.push(`  ${detail.field} — ${detail.code}: ${detail.message}`);
+		else lines.push(`  ${detail.id} — ${detail.type} ${detail.status} (${detail.createdAt})`);
 	}
 	if (error.retryAfter !== undefined) lines.push(`retryAfter: ${error.retryAfter}s`);
 	return lines.join("\n");

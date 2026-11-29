@@ -114,7 +114,7 @@ describe("invoices", () => {
 		});
 		expect(res.data).toBeUndefined();
 		expect(res.error?.code).toBe("ERROR_VALIDATION");
-		expect(res.error?.details?.[0].field).toBe("service.code");
+		expect(res.error?.details?.[0]).toHaveProperty("field", "service.code");
 		expect(res.error?.requestId).toBe("req-77");
 	});
 

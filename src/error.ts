@@ -4,11 +4,22 @@ export interface CorvoErrorDetail {
 	message: string;
 }
 
+/** One note that matches an `externalId` (`409 EXTERNAL_ID_AMBIGUOUS` of `invoices.getByExternalId`). */
+export interface CorvoExternalIdMatch {
+	id: string;
+	type: "nfse" | "nfe" | "nfce";
+	status: string;
+	createdAt: string;
+}
+
+/** An item of `error.details`: a validation problem, or a matching note for `EXTERNAL_ID_AMBIGUOUS`. */
+export type CorvoErrorDetailItem = CorvoErrorDetail | CorvoExternalIdMatch;
+
 export interface CorvoApiErrorInit {
 	message: string;
 	status: number;
 	code: string;
-	details?: CorvoErrorDetail[];
+	details?: CorvoErrorDetailItem[];
 	requestId?: string;
 	retryAfter?: number;
 	cause?: unknown;
@@ -17,7 +28,7 @@ export interface CorvoApiErrorInit {
 export class CorvoApiError extends Error {
 	readonly status: number;
 	readonly code: string;
-	readonly details?: CorvoErrorDetail[];
+	readonly details?: CorvoErrorDetailItem[];
 	readonly requestId?: string;
 	readonly retryAfter?: number;
 
