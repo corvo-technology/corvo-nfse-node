@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Corvo, type CorvoOptions } from "../client";
@@ -23,14 +23,23 @@ export function readConfig(): CorvoConfigFile {
 export function writeConfig(patch: CorvoConfigFile): CorvoConfigFile {
 	const next: CorvoConfigFile = { ...readConfig(), ...patch };
 	const path = configPath();
-	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+	const created = mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+	// `mode` only applies to what is created: tighten a directory we just made and an existing file.
+	if (created) chmodSync(created, 0o700);
 	writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+	chmodSync(path, 0o600);
 	return next;
 }
 
 export interface ClientFlags {
 	apiKey?: string;
 	baseUrl?: string;
+}
+
+/** `corvo_test_abcd...` -> `corvo_test_…abcd`. */
+export function maskKey(key: string): string {
+	const prefix = /^corvo_(test|live)_/.exec(key)?.[0] ?? "";
+	return `${prefix}…${key.slice(-4)}`;
 }
 
 export const DEFAULT_BASE_URL = "https://api.corvo.tech";

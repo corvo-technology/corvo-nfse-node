@@ -13,7 +13,7 @@ Updates the SDK to the public API contract 0.4.0 (`spec/openapi.json`, 111 opera
 - `integrations.operations.list/get/ignore/resolve`.
 - Webhook events: `WEBHOOK_EVENTS` now has the 42 events of the contract (`nfe.document.*`, `nfce.document.*`, inutilization and contingency).
 - Types for items (`ncm`, `cfop`, `tax.csosn`, `pCredSN`, `discount`, `freight`, `insurance`, `other`), recipient, payments (`tPag`, `card`), `Nfe`, events and settings.
-- CLI: `--type nfse|nfe|nfce` on `invoices list|create|calculate`; `invoices cancel --justification` for NF-e/NFC-e; new `invoices validate|correct|resubmit|discard|sync|timeline|by-external-id|inutilize|inutilizations|number-gaps`; `companies nfe-settings get|update`; `config show` (base URL in use and masked key).
+- CLI: `--type nfse|nfe|nfce` on `invoices list|create|calculate`; `invoices cancel --justification` for NF-e/NFC-e; new `invoices validate|correct|resubmit|discard|sync|timeline|by-external-id|inutilize|inutilizations|number-gaps`; `companies nfe-settings get|update`; `config show` (base URL in use and masked key); `corvo login` (asks base URL and hidden API key, checks them against the API, saves them); `config set <key-or-url>` recognizes a lone API key or URL and explains unknown keys; the config file is always 0600 and its directory 0700.
 
 ### Compatibility notes
 

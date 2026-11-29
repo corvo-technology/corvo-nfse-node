@@ -1,4 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -240,5 +248,81 @@ describe("cli self-hosted base URL", () => {
 		expect(out.apiKey).toBe(`${API_KEY.slice(0, 14)}...`);
 		expect(out.environment).toBe("test");
 		expect(stdout.join("")).not.toContain(API_KEY);
+	});
+});
+
+describe("cli config set and login", () => {
+	const KEY = `corvo_test_${"a".repeat(36)}abcd`;
+
+	it("recognizes a lone API key and a lone URL", async () => {
+		await run("config", "set", KEY);
+		expect(stdout.join("")).toContain("API key saved (corvo_test_…abcd)");
+		expect(stdout.join("")).not.toContain(KEY);
+		await run("config", "set", "http://localhost:3000");
+		expect(JSON.parse(readFileSync(join(dir, "config.json"), "utf8"))).toEqual({
+			apiKey: KEY,
+			baseUrl: "http://localhost:3000",
+		});
+	});
+
+	it("still takes key and value", async () => {
+		await run("config", "set", "baseUrl", "https://api.seudominio.com");
+		expect(readFileSync(join(dir, "config.json"), "utf8")).toContain("api.seudominio.com");
+	});
+
+	it("explains an unknown key or a missing value", async () => {
+		await expect(run("config", "set", "foo", "bar")).rejects.toThrow("exit:1");
+		expect(stderr.join("")).toContain("Unknown config key: foo");
+		expect(stderr.join("")).toContain("corvo config set baseUrl https://api.seudominio.com");
+		stderr.length = 0;
+		await expect(run("config", "set", "apiKey")).rejects.toThrow("exit:1");
+		expect(stderr.join("")).toContain("Valid keys: apiKey, baseUrl");
+		stderr.length = 0;
+		await expect(run("config", "set")).rejects.toThrow("exit:1");
+		expect(stderr.join("")).toContain("Missing key or value");
+	});
+
+	it("writes the file with 0600 and tightens an existing one", async () => {
+		const file = join(dir, "sub", "config.json");
+		vi.stubEnv("CORVO_CONFIG_PATH", file);
+		await run("config", "set", KEY);
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+		expect(statSync(join(dir, "sub")).mode & 0o777).toBe(0o700);
+		chmodSync(file, 0o644);
+		await run("config", "set", "https://x.example.com");
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+	});
+
+	it("login with flags validates against the API and saves", async () => {
+		stubFetch({
+			data: [],
+			pagination: { limit: 1, hasMore: false, nextCursor: null },
+		});
+		await run("login", "--base-url", "http://localhost:3000/", "--api-key", KEY);
+		expect(calls[0].url.pathname).toBe("/v1/companies");
+		expect(calls[0].url.searchParams.get("limit")).toBe("1");
+		expect((calls[0].init.headers as Record<string, string>)["X-API-Key"]).toBe(KEY);
+		const saved = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
+		expect(saved.apiKey).toBe(KEY);
+		expect(statSync(join(dir, "config.json")).mode & 0o777).toBe(0o600);
+		expect(stdout.join("")).toContain("test environment");
+		expect(stdout.join("")).not.toContain(KEY);
+	});
+
+	it("login saves nothing when the API refuses the key", async () => {
+		stubFetch({ statusCode: 401, code: "ERROR_UNAUTHORIZED", message: "bad key" }, 401);
+		await expect(
+			run("login", "--base-url", "http://localhost:3000", "--api-key", KEY),
+		).rejects.toThrow("exit:1");
+		expect(stderr.join("")).toContain("Nothing was saved");
+		expect(existsSync(join(dir, "config.json"))).toBe(false);
+	});
+
+	it("login rejects a malformed key without calling the API", async () => {
+		stubFetch();
+		await expect(
+			run("login", "--base-url", "http://localhost:3000", "--api-key", "nope"),
+		).rejects.toThrow("exit:1");
+		expect(calls).toHaveLength(0);
 	});
 });

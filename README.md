@@ -311,8 +311,11 @@ A key only reaches the webhooks of its own environment: manage live webhooks wit
 ## CLI
 
 ```bash
-corvo config set apiKey corvo_test_xxx
-corvo config set baseUrl https://api.corvo.tech      # optional
+corvo login                                          # asks base URL and API key (hidden), checks them, saves
+corvo login --base-url https://api.corvo.tech --api-key corvo_test_xxx   # non-interactive
+corvo config set apiKey corvo_test_xxx               # or just: corvo config set corvo_test_xxx
+corvo config set baseUrl https://api.corvo.tech      # optional; a lone URL works too
+corvo config show                                    # base URL in use, key masked
 corvo companies list --json
 corvo invoices calculate --file nota.json
 corvo invoices create --file nota.json --idempotency-key order-1 --email
@@ -351,7 +354,7 @@ corvo billing usage
 corvo health live
 ```
 
-Config precedence: flags (`--api-key`, `--base-url`) > env (`CORVO_API_KEY`, `CORVO_BASE_URL`) > `~/.config/corvo/config.json` (written by `corvo config set`). Every command accepts `--json` for raw output; API errors print `code`, `requestId` and field `details` to stderr and exit with code 1. Run `corvo --help` or `corvo <group> --help` for the full list.
+Config precedence: flags (`--api-key`, `--base-url`) > env (`CORVO_API_KEY`, `CORVO_BASE_URL`) > `~/.config/corvo/config.json` (written by `corvo login` and `corvo config set`, with 0600 permissions). Every command accepts `--json` for raw output; API errors print `code`, `requestId` and field `details` to stderr and exit with code 1. Run `corvo --help` or `corvo <group> --help` for the full list.
 
 ## Self-hosted
 
