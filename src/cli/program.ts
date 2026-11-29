@@ -12,7 +12,7 @@ import { registerImports } from "./commands/imports";
 import { registerInvoices } from "./commands/invoices";
 import { registerSchedules } from "./commands/schedules";
 import { registerWebhooks } from "./commands/webhooks";
-import { buildClient, configPath, readConfig, writeConfig } from "./config";
+import { buildClient, configPath, effectiveConfig, readConfig, writeConfig } from "./config";
 import type { CliOptions } from "./options";
 import { failFatal, printJson } from "./output";
 
@@ -67,6 +67,14 @@ export function createProgram(): Command {
 				},
 				flags: { apiKey: opts.apiKey ? "set" : "unset", baseUrl: opts.baseUrl ?? "unset" },
 			});
+		});
+
+	config
+		.command("show")
+		.description("Print the base URL and API key (masked) the CLI would use now")
+		.action(function (this: Command) {
+			const opts = this.opts() as CliOptions;
+			printJson(effectiveConfig({ apiKey: opts.apiKey, baseUrl: opts.baseUrl }));
 		});
 
 	config

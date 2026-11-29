@@ -6,6 +6,7 @@ import { AccountantPackageResource } from "./accountant-package";
 import { DpsSequenceResource } from "./dps-sequence";
 import { FiscalProfilesResource } from "./fiscal-profiles";
 import { InvoicePackageResource } from "./invoice-package";
+import { NfeSettingsResource } from "./nfe-settings";
 import { ServiceFavoritesResource } from "./service-favorites";
 import { ServiceTaxProfilesResource } from "./service-tax-profiles";
 
@@ -23,6 +24,7 @@ export class CompaniesResource {
 	readonly dpsSequence: DpsSequenceResource;
 	readonly fiscalProfiles: FiscalProfilesResource;
 	readonly invoicePackage: InvoicePackageResource;
+	readonly nfeSettings: NfeSettingsResource;
 	readonly serviceFavorites: ServiceFavoritesResource;
 	readonly serviceTaxProfiles: ServiceTaxProfilesResource;
 
@@ -31,6 +33,7 @@ export class CompaniesResource {
 		this.dpsSequence = new DpsSequenceResource(http);
 		this.fiscalProfiles = new FiscalProfilesResource(http);
 		this.invoicePackage = new InvoicePackageResource(http);
+		this.nfeSettings = new NfeSettingsResource(http);
 		this.serviceFavorites = new ServiceFavoritesResource(http);
 		this.serviceTaxProfiles = new ServiceTaxProfilesResource(http);
 	}

@@ -12,6 +12,12 @@ import type {
 	IntegrationRule,
 	IntegrationRuleInput,
 } from "../types/integration";
+import type {
+	IntegrationOperationDetail,
+	IntegrationOperationIgnoreParams,
+	IntegrationOperationResolveParams,
+	IntegrationOperationResolved,
+} from "../types/nfe";
 
 const connectionPath = (id: string): string =>
 	`/integrations/connections/${encodeURIComponent(id)}`;
@@ -124,6 +130,49 @@ class ConnectionsResource {
 /** Operations of a connection (`/integrations/operations`). */
 class OperationsResource {
 	constructor(private readonly http: HttpTransport) {}
+
+	/** Sales of all connections that wait for you (`GET /integrations/operations`). */
+	list(
+		params: { environment?: "test" | "live"; limit?: number } = {},
+	): Promise<Result<IntegrationOperation[]>> {
+		return this.http.request<IntegrationOperation[]>({
+			method: "GET",
+			path: "/integrations/operations",
+			query: { environment: params.environment, limit: params.limit },
+		});
+	}
+
+	/** One sale, with the service its invoice would describe. */
+	get(id: string): Promise<Result<IntegrationOperationDetail>> {
+		return this.http.request<IntegrationOperationDetail>({
+			method: "GET",
+			path: `/integrations/operations/${encodeURIComponent(id)}`,
+		});
+	}
+
+	/** Mark a sale as one that needs no invoice. */
+	ignore(
+		id: string,
+		params: IntegrationOperationIgnoreParams,
+	): Promise<Result<IntegrationOperation>> {
+		return this.http.request<IntegrationOperation>({
+			method: "POST",
+			path: `/integrations/operations/${encodeURIComponent(id)}/ignore`,
+			body: params,
+		});
+	}
+
+	/** Complete the data of a sale (customer, service) and issue its invoice. */
+	resolve(
+		id: string,
+		params: IntegrationOperationResolveParams,
+	): Promise<Result<IntegrationOperationResolved>> {
+		return this.http.request<IntegrationOperationResolved>({
+			method: "POST",
+			path: `/integrations/operations/${encodeURIComponent(id)}/resolve`,
+			body: params,
+		});
+	}
 
 	/** Fill in the customer of an operation waiting for it. */
 	completeCustomer(

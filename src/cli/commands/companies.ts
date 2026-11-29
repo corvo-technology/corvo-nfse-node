@@ -79,4 +79,28 @@ export function registerCompanies(program: Command): void {
 			if (opts.json) return printJson(result.data);
 			process.stdout.write(`Company ${id} deleted.\n`);
 		});
+
+	const nfe = companies.command("nfe-settings").description("NF-e and NFC-e settings of a company");
+
+	commonOptions(nfe.command("get").description("Show the NF-e settings and what is missing"))
+		.argument("<companyId>")
+		.action(async function (this: Command, companyId: string) {
+			const opts = this.opts() as CliOptions;
+			const client = buildClient(opts);
+			const result = await client.companies.nfeSettings.get(companyId);
+			if (result.error) fail(result.error, Boolean(opts.json));
+			process.stdout.write(`${JSON.stringify(result.data, null, 2)}\n`);
+		});
+
+	commonOptions(nfe.command("update").description("Change the NF-e settings (JSON file)"))
+		.argument("<companyId>")
+		.option("--file <path>", "JSON file with the fields to set (- for stdin)")
+		.action(async function (this: Command, companyId: string) {
+			const opts = this.opts() as CliOptions;
+			const payload = await readPayload(opts.file);
+			const client = buildClient(opts);
+			const result = await client.companies.nfeSettings.update(companyId, payload as never);
+			if (result.error) fail(result.error, Boolean(opts.json));
+			process.stdout.write(`${JSON.stringify(result.data, null, 2)}\n`);
+		});
 }

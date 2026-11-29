@@ -27,7 +27,7 @@
 
 ## What is in the document
 
-Included: every operation marked `@ApiKeyEndpoint()` in the API (usable with `x-api-key`) plus `GET /health/live`, the only route that needs no key.
+Included: every operation marked `@ApiKeyEndpoint()` in the API (usable with `x-api-key`) plus the routes that need no key: `GET /health/live` and the public price list (`GET /plans`, `GET /plans/{slug}`).
 
 Left out on purpose:
 
@@ -41,8 +41,8 @@ Left out on purpose:
 | `GET /customers/registry/{cnpj}` | Session-only duplicate of `GET /cnpj/{cnpj}`. |
 | `/webhooks/stripe`, `/webhooks/woovi`, `/integrations/inbound/*` | Inbound webhooks, signed by the payment provider. |
 | `/invoice-package-links/{token}` | Link opened from an e-mail, valid only for the package its token names. |
-| `/plans`, `/plans/{slug}`, `/plans/recommend` | Public price catalog without a key; it feeds the pricing page. The plan data a key can read is in `/billing/plan` and `/credits/plans`. |
-| `GET /health/ready` | Reports internal dependencies (database, Redis, storage). |
+| `GET /plans/recommend` | Helper of the pricing page (it suggests a plan for a number of notes). The price list itself, `GET /plans` and `GET /plans/{slug}`, is in the contract. |
+| `GET /health/ready` | Reports internal dependencies (database, Redis, storage): an operations probe, not part of the API. |
 | `POST /credits/purchase/confirm` | Retired (always `410 Gone`). |
 
 On a self-hosted instance (`DEPLOYMENT_MODE=self_hosted`) there is no billing: `/credits/*` is not mounted and `/billing/*` answers as disabled.
@@ -64,6 +64,7 @@ Where each part lives:
 - `api/src/infra/openapi/public-schemas.ts`: response schemas that have no DTO class.
 - Request bodies and query parameters come from the DTO classes (`@ApiProperty` and `class-validator`).
 - `api/src/infra/openapi/public-contract.spec.ts` lints the committed file (ids, schemas, enums, excluded routes).
+- `api/test/openapi-contract.e2e-spec.ts` (CI job "E2E api") calls the running API for a case of every operation it can reach (every resource, the calculate envelope, the binary downloads, schedule-on-create, paginated lists, 202 and 204 answers) and validates the real status, media type and body against the schema of this file. A route whose answer drifts from the contract fails there; a new public operation must get a case or be listed as unreachable in that test.
 
 ## Routes
 
@@ -79,18 +80,27 @@ Where each part lives:
 | `invoicePackage_summary` | GET | `/companies/{companyId}/invoice-package/summary` | 0.3.0 | Count and total of the month package, without building it |
 | `invoices_calculate` | POST | `/invoices/calculate` | 0.2.0 | Calculate taxes before issuing an invoice |
 | `invoices_cancel` | POST | `/invoices/{id}/cancel` | 0.2.0 | Cancel an invoice |
+| `invoices_correct` | POST | `/invoices/{id}/corrections` | 0.2.0 | Send a correction letter (CC-e) |
 | `invoices_createBatch` | POST | `/invoices/batches` | 0.2.0 | Emit up to 50 NFS-e in one request |
 | `invoices_createDownloadUrl` | POST | `/invoices/{id}/download-url` | 0.2.0 | Get a signed download URL for invoice PDF or XML |
-| `invoices_create` | POST | `/invoices` | 0.2.0 | Issue an invoice, or schedule one |
+| `invoices_createInutilization` | POST | `/invoices/inutilizations` | 0.2.0 | Inutilize a range of NF-e or NFC-e numbers |
+| `invoices_create` | POST | `/invoices` | 0.2.0 | Issue an invoice (NFS-e, NF-e or NFC-e), or schedule one |
+| `invoices_discard` | POST | `/invoices/{id}/discard` | 0.2.0 | Give up a rejected NF-e |
 | `invoices_downloadPdf` | GET | `/invoices/{id}/pdf` | 0.2.0 | Download invoice PDF |
 | `invoices_downloadXml` | GET | `/invoices/{id}/xml` | 0.2.0 | Download invoice XML |
+| `invoices_getByExternalId` | GET | `/invoices/external/{externalId}` | 0.2.0 | Get invoice by your own reference (externalId) |
 | `invoices_get` | GET | `/invoices/{id}` | 0.2.0 | Get invoice by ID |
 | `invoices_listEvents` | GET | `/invoices/{id}/events` | 0.2.0 | Get invoice status transition events |
+| `invoices_listInutilizations` | GET | `/invoices/inutilizations` | 0.2.0 | List NF-e or NFC-e inutilizations |
 | `invoices_list` | GET | `/invoices` | 0.2.0 | List invoices for the tenant |
-| `invoices_overview` | GET | `/invoices/overview` | 0.2.0 | Get invoice overview for the tenant and execution environment |
+| `invoices_numberGaps` | GET | `/invoices/number-gaps` | 0.2.0 | List the numbering gaps |
+| `invoices_overview` | GET | `/invoices/overview` | 0.2.0 | Get the overview of all notes (NFS-e, NF-e, NFC-e) for the tenant and execution environment |
+| `invoices_resubmit` | PUT | `/invoices/{id}` | 0.2.0 | Correct and send a rejected NF-e again |
 | `invoices_review` | POST | `/invoices/review` | 0.3.0 | Resolve invoices in manual review (up to 100): retry or discard |
 | `invoices_sendEmail` | POST | `/invoices/{id}/email` | 0.2.0 | Request invoice email to customer |
 | `invoices_substitute` | POST | `/invoices/{id}/substitute` | 0.3.0 | Substitute an authorized invoice with a corrected one |
+| `invoices_sync` | POST | `/invoices/{id}/sync` | 0.2.0 | Ask the SEFAZ about the NF-e by its key |
+| `invoices_validate` | POST | `/invoices/validate` | 0.2.0 | Validate an NF-e or NFC-e without sending it (dry-run) |
 | **Companies** | | | | |
 | `accountantPackage_get` | GET | `/companies/{companyId}/accountant-package` | 0.3.0 | Accountant e-mail of the monthly package |
 | `accountantPackage_listSends` | GET | `/companies/{companyId}/accountant-package/sends` | 0.3.0 | Last 12 attempts to send the package to the accountant |
@@ -101,6 +111,8 @@ Where each part lives:
 | `companies_get` | GET | `/companies/{id}` | 0.2.0 | Get a company by ID |
 | `companies_list` | GET | `/companies` | 0.2.0 | List companies for the current tenant |
 | `companies_update` | PATCH | `/companies/{id}` | 0.2.0 | Update a company |
+| `dpsSequence_check` | POST | `/companies/{id}/dps-sequence/check` | 0.3.0 | Check the DPS numbering of a company with the government |
+| `dpsSequence_confirm` | POST | `/companies/{id}/dps-sequence/confirm` | 0.3.0 | Confirm the DPS numbering of a company |
 | `dpsSequence_get` | GET | `/companies/{id}/dps-sequence` | 0.3.0 | Get the DPS numbering of a company |
 | `dpsSequence_set` | PUT | `/companies/{id}/dps-sequence` | 0.3.0 | Continue the DPS numbering from the last note issued elsewhere |
 | `fiscalProfiles_approve` | POST | `/companies/{id}/fiscal-profile/{profileId}/approve` | 0.2.0 | Approve a fiscal profile of the company |
@@ -120,11 +132,11 @@ Where each part lives:
 | `customers_delete` | DELETE | `/customers/{taxId}` | 0.3.0 | Forget a saved customer (issued invoices are not changed) |
 | `customers_get` | GET | `/customers/{taxId}` | 0.3.0 | Get a saved customer by CPF or CNPJ |
 | `customers_search` | GET | `/customers` | 0.3.0 | List saved customers, most recently used first |
-| `customers_update` | PATCH | `/customers/{taxId}` | 0.3.0 | Correct the name or the email of a saved customer |
+| `customers_update` | PATCH | `/customers/{taxId}` | 0.3.0 | Correct the name, email, address or state registration of a saved customer |
 | **Service favorites** | | | | |
-| `serviceFavorites_create` | POST | `/companies/{companyId}/service-favorites` | 0.3.0 | Save a favorite service for the company |
-| `serviceFavorites_delete` | DELETE | `/companies/{companyId}/service-favorites/{favoriteId}` | 0.3.0 | Remove a favorite service |
-| `serviceFavorites_list` | GET | `/companies/{companyId}/service-favorites` | 0.3.0 | List the favorite services of a company |
+| `serviceFavorites_create` | POST | `/companies/{companyId}/service-favorites` | 0.3.0 | Save a favorite service for the company, or a product with `kind: "product"` |
+| `serviceFavorites_delete` | DELETE | `/companies/{companyId}/service-favorites/{favoriteId}` | 0.3.0 | Remove a favorite (service or product) |
+| `serviceFavorites_list` | GET | `/companies/{companyId}/service-favorites` | 0.3.0 | List the favorite services of a company (`?kind=product` lists the products) |
 | **Schedules** | | | | |
 | `schedules_cancel` | POST | `/schedules/{id}/cancel` | 0.3.0 | Cancel a schedule (final) |
 | `schedules_get` | GET | `/schedules/{id}` | 0.3.0 | Get a schedule |
@@ -158,6 +170,8 @@ Where each part lives:
 | `credits_listHistory` | GET | `/credits/history` | 0.2.0 | Get credit transaction history |
 | `credits_listPlans` | GET | `/credits/plans` | 0.2.0 | List all plans (free + paid tiers) |
 | `credits_previewPurchase` | GET | `/credits/purchase/preview` | 0.3.0 | Price a one-off purchase of N notes (R$ 0,99 each) |
+| `plans_get` | GET | `/plans/{slug}` | 0.3.0 | Get the price of one paid plan |
+| `plans_list` | GET | `/plans` | 0.3.0 | List the paid plans and their prices |
 | **Integrations** | | | | |
 | `integrationConnections_activate` | POST | `/integrations/connections/{id}/activate` | 0.3.0 | Start issuing invoices automatically |
 | `integrationConnections_create` | POST | `/integrations/connections` | 0.3.0 | Create a connection |
@@ -172,8 +186,15 @@ Where each part lives:
 | `integrationConnections_updateCredentials` | PUT | `/integrations/connections/{id}/credentials` | 0.3.0 | Replace credentials (for example a rotated API key) |
 | `integrationConnections_validate` | POST | `/integrations/connections/{id}/validate` | 0.3.0 | Check the credentials and identify the external account |
 | `integrationOperations_completeCustomer` | PATCH | `/integrations/operations/{id}/customer` | 0.3.0 | Fill in the customer of an operation waiting for it |
+| `integrationOperations_get` | GET | `/integrations/operations/{id}` | 0.3.0 | One sale, with the service its invoice would describe |
+| `integrationOperations_ignore` | POST | `/integrations/operations/{id}/ignore` | 0.3.0 | Mark a sale as one that needs no invoice |
+| `integrationOperations_listPending` | GET | `/integrations/operations` | 0.3.0 | Sales of all connections that wait for you to complete them |
+| `integrationOperations_resolve` | POST | `/integrations/operations/{id}/resolve` | 0.3.0 | Complete the data of a sale (customer, service) and issue its invoice |
 | `integrationOperations_retry` | POST | `/integrations/operations/{id}/retry` | 0.3.0 | Try to issue the invoice of an operation again |
 | `integrations_listProviders` | GET | `/integrations/providers` | 0.3.0 | List the payment platforms Corvo can connect to |
+| **NF-e** | | | | |
+| `companies_getNfeSettings` | GET | `/companies/{id}/nfe-settings` | 0.2.0 | Get the NF-e settings of the company |
+| `companies_updateNfeSettings` | PUT | `/companies/{id}/nfe-settings` | 0.2.0 | Set the NF-e settings of the company |
 | **Health** | | | | |
 | `health_live` | GET | `/health/live` | 0.3.0 | Liveness check |
 

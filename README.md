@@ -102,6 +102,42 @@ const { data: invoice, error } = await corvo.invoices.create(
 );
 ```
 
+### NF-e and NFC-e
+
+NF-e (goods, model 55) and NFC-e (sale to the consumer, model 65) use the same `invoices` routes; `type` picks the document. They work with a `corvo_test_` key; live answers `NFE_PRODUCTION_DISABLED` for now. Corvo does not calculate taxes: you inform CFOP, NCM and CSOSN.
+
+```ts
+const nfe = {
+  type: "nfe" as const, // or "nfce"
+  companyId: company.id,
+  externalId: "pedido-1042",
+  items: [{ code: "A1", description: "Camiseta", ncm: "61091000", cfop: "5102", unit: "UN",
+            quantity: 2, unitPrice: 50, discount: 5, tax: { csosn: "102" } }],
+  recipient: { taxId: "52998224725", name: "Ana", indIeDest: 9 },
+  payments: [{ tPag: "01", amount: 95 }],
+};
+
+await corvo.invoices.calculate(nfe);                 // estimate, nothing is issued
+await corvo.invoices.validate(nfe);                  // dry-run: 422 with every problem at once
+const { data } = await corvo.invoices.create(nfe, { idempotencyKey: "pedido-1042" }); // 202, queued
+const doc = await corvo.invoices.get<Nfe>(data.id);  // import type { Nfe } from "corvo-nfse-node"
+
+await corvo.invoices.cancel(doc.data.id, { justification: "Pedido cancelado pelo cliente" });
+await corvo.invoices.correct(doc.data.id, { correction: "Corrigir o endereco de entrega" }); // CC-e, NF-e only
+
+// Find a note by your own reference (404 if none, 409 EXTERNAL_ID_AMBIGUOUS if several)
+const found = await corvo.invoices.getByExternalId("pedido-1042");
+const list = await corvo.invoices.list({ type: "nfe", externalId: "pedido-1042" });
+
+// Settings, skipped numbers and inutilization
+await corvo.companies.nfeSettings.update(company.id, { defaultCsosn: "102" });
+const gaps = await corvo.invoices.numberGaps({ type: "nfe" });
+await corvo.invoices.createInutilization({
+  type: "nfe", companyId: company.id, series: 1, start: 10, end: 12,
+  justification: "Numeracao pulada por falha do sistema",
+});
+```
+
 ### Schedule or repeat an invoice
 
 With `options.type` `SCHEDULE` (once) or `RECURRING` (every week, two weeks or month) the API does **not** create a note now: it answers `202` with a *schedule* (snake_case fields). The note is issued when the schedule runs (09:00 America/Sao_Paulo, Monday to Friday). `competenceDate` is the date of the first run and must be from tomorrow on.
@@ -253,13 +289,14 @@ Every one of the 94 operations of the contract has a method (`test/contract/cove
 | `corvo.companies.fiscalProfiles` | `list`, `upsert`, `approve` |
 | `corvo.companies.serviceTaxProfiles` | `list`, `create`, `update`, `remove`, `approve` |
 | `corvo.companies.serviceFavorites` | `list`, `create`, `remove` |
+| `corvo.companies.nfeSettings` | `get`, `update` |
 | `corvo.certificates` | `upload`, `list`, `remove` |
-| `corvo.invoices` | `create`, `createBatch`, `calculate`, `list`, `iterate`, `get`, `events`, `pdf`, `xml`, `downloadUrl`, `sendEmail`, `cancel`, `substitute`, `overview`, `review` |
+| `corvo.invoices` | `create`, `createBatch`, `calculate`, `validate`, `list`, `iterate`, `get`, `getByExternalId`, `events`, `timeline`, `pdf`, `xml`, `downloadUrl`, `sendEmail`, `cancel`, `substitute`, `overview`, `review`, `correct`, `resubmit`, `discard`, `sync`, `createInutilization`, `listInutilizations`, `numberGaps` |
 | `corvo.customers` | `search`, `iterate`, `get`, `update`, `remove` |
 | `corvo.cnpj` | `lookup` |
 | `corvo.schedules` | `list`, `iterate`, `get`, `update`, `pause`, `resume`, `cancel`, `listRuns`, `iterateRuns` |
 | `corvo.imports` | `start`, `list`, `get`, `emit`, `listRows`, `iterateRows`, `updateRow`, `discard`, `downloadTemplate`, `downloadErrors` |
-| `corvo.integrations` | `listProviders`, `connections.*` (`create`, `list`, `get`, `validate`, `updateCredentials`, `activate`, `pause`, `disconnect`, `listRules`, `replaceRules`, `listEvents`, `listOperations`), `operations.completeCustomer`, `operations.retry` |
+| `corvo.integrations` | `listProviders`, `connections.*` (`create`, `list`, `get`, `validate`, `updateCredentials`, `activate`, `pause`, `disconnect`, `listRules`, `replaceRules`, `listEvents`, `listOperations`), `operations.list`, `get`, `ignore`, `resolve`, `completeCustomer`, `retry` |
 | `corvo.webhooks` | `list`, `iterate`, `create`, `remove`, `test`, `deliveries.list`, `deliveries.iterate`, `deliveries.stats`, `deliveries.retry` |
 | `corvo.credits` | `balance`, `plans`, `history`, `iterateHistory`, `previewPurchase` |
 | `corvo.billing` | `plan`, `usage` |
@@ -282,6 +319,26 @@ corvo invoices create --file nota.json --idempotency-key order-1 --email
 corvo invoices batch --file lote.json   # { "invoices": [ ...up to 50 ] }
 corvo invoices pdf <id> -o nota.pdf
 corvo invoices cancel <id> --reason issue_error --description "Wrong amount on the invoice"
+```
+
+NF-e and NFC-e: `--type nfe|nfce` (NFS-e is the default).
+
+```bash
+corvo companies nfe-settings get <companyId>
+corvo companies nfe-settings update <companyId> --file settings.json
+corvo invoices calculate --type nfe --file nfe.json
+corvo invoices validate --type nfe --file nfe.json --include-xml
+corvo invoices create --type nfe --file nfe.json --idempotency-key pedido-1042
+corvo invoices list --type nfce --external-id pedido-1042
+corvo invoices by-external-id pedido-1042
+corvo invoices cancel <id> --justification "Pedido cancelado pelo cliente"
+corvo invoices correct <id> --text "Corrigir o endereco de entrega"   # NF-e only
+corvo invoices number-gaps --type nfe
+corvo invoices inutilize --type nfe --company-id <id> --series 1 --start 10 --end 12 --justification "Numeracao pulada por falha"
+corvo invoices inutilizations --type nfe
+```
+
+```bash
 corvo webhooks deliveries stats --hours 24
 corvo credits balance
 corvo credits preview --units 10
@@ -295,6 +352,22 @@ corvo health live
 ```
 
 Config precedence: flags (`--api-key`, `--base-url`) > env (`CORVO_API_KEY`, `CORVO_BASE_URL`) > `~/.config/corvo/config.json` (written by `corvo config set`). Every command accepts `--json` for raw output; API errors print `code`, `requestId` and field `details` to stderr and exit with code 1. Run `corvo --help` or `corvo <group> --help` for the full list.
+
+## Self-hosted
+
+Running your own Corvo? Point the SDK and the CLI at your API domain. Use the host only (for example `https://api.seudominio.com`): the SDK adds `/v1` itself. A trailing slash is fine, and `http://` is accepted for local instances such as `http://localhost:3000`.
+
+```ts
+const corvo = new Corvo({ apiKey: process.env.CORVO_API_KEY, baseUrl: "https://api.seudominio.com" });
+```
+
+```bash
+export CORVO_BASE_URL=https://api.seudominio.com        # or: --base-url, or:
+corvo config set baseUrl https://api.seudominio.com
+corvo config show                                       # base URL in use and where it came from; the key is masked
+```
+
+API keys are created in your own dashboard. `corvo_test_` and `corvo_live_` keys work the same way as on the hosted service.
 
 ## Behavior
 

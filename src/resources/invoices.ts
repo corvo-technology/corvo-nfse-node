@@ -19,6 +19,27 @@ import type {
 	InvoiceScheduleCreateParams,
 	InvoiceSubstituteParams,
 } from "../types/invoice";
+import type {
+	InvoiceSummary,
+	NfceCreateParams,
+	NfceOfflineAccepted,
+	Nfe,
+	NfeAccepted,
+	NfeCancelParams,
+	NfeCorrectionParams,
+	NfeCreateParams,
+	NfeEvent,
+	NfeInutilization,
+	NfeInutilizationListParams,
+	NfeInutilizeParams,
+	NfeNumberGap,
+	NfeNumberGapsParams,
+	NfeResubmitParams,
+	NfeTimelineEntry,
+	NfeValidateParams,
+	NfeValidation,
+	ProductCalculateParams,
+} from "../types/nfe";
 import type { Schedule } from "../types/schedule";
 
 export interface InvoiceIdempotencyOptions {
@@ -37,8 +58,14 @@ export class InvoicesResource {
 	 * Issue an invoice, or schedule one (`POST /invoices`). With `options.type` `IMMEDIATE` (the
 	 * default) the answer is the queued `Invoice`; with `SCHEDULE` or `RECURRING` it is the
 	 * `Schedule` (snake_case fields), and the note only exists when the schedule runs. Use
-	 * `isSchedule` to tell the two apart when the type is not known at compile time.
+	 * `isSchedule` to tell the two apart when the type is not known at compile time. With
+	 * `type: "nfe"` or `"nfce"` the answer is `NfeAccepted` (an off-line NFC-e answers
+	 * `NfceOfflineAccepted`, with the QR Code); always send an `idempotencyKey` for those.
 	 */
+	create(
+		params: NfeCreateParams | NfceCreateParams,
+		options?: InvoiceIdempotencyOptions,
+	): Promise<Result<NfeAccepted | NfceOfflineAccepted>>;
 	create(
 		params: InvoiceScheduleCreateParams,
 		options?: InvoiceIdempotencyOptions,
@@ -48,14 +75,14 @@ export class InvoicesResource {
 		options?: InvoiceIdempotencyOptions,
 	): Promise<Result<Invoice>>;
 	create(
-		params: InvoiceCreateParams,
+		params: InvoiceCreateParams | NfeCreateParams | NfceCreateParams,
 		options?: InvoiceIdempotencyOptions,
-	): Promise<Result<Invoice | Schedule>>;
+	): Promise<Result<Invoice | Schedule | NfeAccepted | NfceOfflineAccepted>>;
 	create(
-		params: InvoiceCreateParams,
+		params: InvoiceCreateParams | NfeCreateParams | NfceCreateParams,
 		options: InvoiceIdempotencyOptions = {},
-	): Promise<Result<Invoice | Schedule>> {
-		return this.http.request<Invoice | Schedule>({
+	): Promise<Result<Invoice | Schedule | NfeAccepted | NfceOfflineAccepted>> {
+		return this.http.request<Invoice | Schedule | NfeAccepted | NfceOfflineAccepted>({
 			method: "POST",
 			path: "/invoices",
 			body: params,
@@ -82,7 +109,9 @@ export class InvoicesResource {
 	 * Pre-emission tax estimate (`POST /invoices/calculate`): nothing is issued, stored or charged.
 	 * A fiscal problem is not an error: it comes back with `status: "blocked"`.
 	 */
-	calculate(params: InvoiceCreateParams): Promise<Result<InvoiceCalculation>> {
+	calculate(
+		params: InvoiceCreateParams | ProductCalculateParams,
+	): Promise<Result<InvoiceCalculation>> {
 		return this.http.request<InvoiceCalculation>({
 			method: "POST",
 			path: "/invoices/calculate",
@@ -90,19 +119,56 @@ export class InvoicesResource {
 		});
 	}
 
-	get(id: string): Promise<Result<Invoice>> {
-		return this.http.request<Invoice>({
+	/**
+	 * Get an invoice by id. An NF-e or NFC-e has `type: "nfe" | "nfce"`: call `get<Nfe>(id)` when you
+	 * know it is one (the default `Invoice` is the NFS-e).
+	 */
+	get<T extends Invoice | Nfe = Invoice>(id: string): Promise<Result<T>> {
+		return this.http.request<T>({
 			method: "GET",
 			path: `/invoices/${encodeURIComponent(id)}`,
 		});
 	}
 
-	list(params: InvoiceListParams = {}): Promise<Result<Paginated<Invoice>>> {
-		return this.http.list<Invoice>("/invoices", this.listQuery(params), mapPlain);
+	/** List invoices. `type` `nfe` or `nfce` lists `Nfe`; `all` lists `InvoiceSummary` of every type. */
+	list(params: InvoiceListParams & { type: "nfe" | "nfce" }): Promise<Result<Paginated<Nfe>>>;
+	list(params: InvoiceListParams & { type: "all" }): Promise<Result<Paginated<InvoiceSummary>>>;
+	list(params?: InvoiceListParams): Promise<Result<Paginated<Invoice>>>;
+	list(params: InvoiceListParams = {}): Promise<Result<Paginated<Invoice | Nfe | InvoiceSummary>>> {
+		return this.http.list<Invoice | Nfe | InvoiceSummary>(
+			"/invoices",
+			this.listQuery(params),
+			mapPlain,
+		);
 	}
 
-	iterate(params: InvoiceListParams = {}): AsyncGenerator<Invoice, void, undefined> {
-		return this.http.iterate<Invoice>("/invoices", this.listQuery(params), mapPlain);
+	iterate(
+		params: InvoiceListParams & { type: "nfe" | "nfce" },
+	): AsyncGenerator<Nfe, void, undefined>;
+	iterate(
+		params: InvoiceListParams & { type: "all" },
+	): AsyncGenerator<InvoiceSummary, void, undefined>;
+	iterate(params?: InvoiceListParams): AsyncGenerator<Invoice, void, undefined>;
+	iterate(
+		params: InvoiceListParams = {},
+	): AsyncGenerator<Invoice | Nfe | InvoiceSummary, void, undefined> {
+		return this.http.iterate<Invoice | Nfe | InvoiceSummary>(
+			"/invoices",
+			this.listQuery(params),
+			mapPlain,
+		);
+	}
+
+	/**
+	 * Find a note by your own reference (`GET /invoices/external/{externalId}`), exact match, any
+	 * type. `404` when there is none; `409 EXTERNAL_ID_AMBIGUOUS` when more than one note has it
+	 * (then narrow with `list({ externalId, type })`).
+	 */
+	getByExternalId<T extends Invoice | Nfe = Invoice | Nfe>(externalId: string): Promise<Result<T>> {
+		return this.http.request<T>({
+			method: "GET",
+			path: `/invoices/external/${encodeURIComponent(externalId)}`,
+		});
 	}
 
 	events(
@@ -114,6 +180,14 @@ export class InvoicesResource {
 			{ limit: params.limit, cursor: params.cursor },
 			mapPlain,
 		);
+	}
+
+	/** Timeline of an NF-e or NFC-e (`GET /invoices/{id}/events`): statuses, cancellation and CC-e. */
+	timeline(id: string): Promise<Result<NfeTimelineEntry[]>> {
+		return this.http.request<NfeTimelineEntry[]>({
+			method: "GET",
+			path: `/invoices/${encodeURIComponent(id)}/events`,
+		});
 	}
 
 	pdf(id: string): Promise<Result<DownloadedFile>> {
@@ -187,16 +261,117 @@ export class InvoicesResource {
 	 * Call `get` later to see the outcome: `cancelled` when done, or back to `authorized` with
 	 * `lastErrorCode` when the cancellation was rejected.
 	 */
-	cancel(id: string, params: InvoiceCancelParams): Promise<Result<Invoice>> {
-		return this.http.request<Invoice>({
+	cancel(id: string, params: NfeCancelParams): Promise<Result<Nfe>>;
+	cancel(id: string, params: InvoiceCancelParams): Promise<Result<Invoice>>;
+	cancel(
+		id: string,
+		params: InvoiceCancelParams | NfeCancelParams,
+	): Promise<Result<Invoice | Nfe>> {
+		return this.http.request<Invoice | Nfe>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/cancel`,
 			body: params,
 		});
 	}
 
+	/**
+	 * Dry-run of an NF-e or NFC-e (`POST /invoices/validate`): runs every check and the official
+	 * layout, sends nothing and charges nothing. A failure is a `422` error with all the problems in
+	 * `details`. `includeXml` also returns the preview XML.
+	 */
+	validate(
+		params: NfeValidateParams,
+		options: { includeXml?: boolean } = {},
+	): Promise<Result<NfeValidation>> {
+		return this.http.request<NfeValidation>({
+			method: "POST",
+			path: "/invoices/validate",
+			query: { includeXml: options.includeXml ? "true" : undefined },
+			body: params,
+		});
+	}
+
+	/** Send a correction letter (CC-e) of an authorized NF-e (`POST /invoices/{id}/corrections`). */
+	correct(id: string, params: NfeCorrectionParams): Promise<Result<NfeEvent>> {
+		return this.http.request<NfeEvent>({
+			method: "POST",
+			path: `/invoices/${encodeURIComponent(id)}/corrections`,
+			body: params,
+		});
+	}
+
+	/** Correct and send a rejected NF-e again (`PUT /invoices/{id}`): keeps the number, draws a new key. */
+	resubmit(
+		id: string,
+		params: NfeResubmitParams,
+		options: InvoiceIdempotencyOptions = {},
+	): Promise<Result<NfeAccepted>> {
+		return this.http.request<NfeAccepted>({
+			method: "PUT",
+			path: `/invoices/${encodeURIComponent(id)}`,
+			body: params,
+			idempotencyKey: options.idempotencyKey,
+		});
+	}
+
+	/** Give up a rejected NF-e (`POST /invoices/{id}/discard`); its number then needs an inutilization. */
+	discard(id: string): Promise<Result<Nfe>> {
+		return this.http.request<Nfe>({
+			method: "POST",
+			path: `/invoices/${encodeURIComponent(id)}/discard`,
+		});
+	}
+
+	/** Ask the SEFAZ about the note by its access key (`POST /invoices/{id}/sync`). */
+	sync(id: string): Promise<Result<Nfe>> {
+		return this.http.request<Nfe>({
+			method: "POST",
+			path: `/invoices/${encodeURIComponent(id)}/sync`,
+		});
+	}
+
+	/** Void a range of NF-e or NFC-e numbers that will never be used (`POST /invoices/inutilizations`). */
+	createInutilization(
+		params: NfeInutilizeParams,
+		options: InvoiceIdempotencyOptions = {},
+	): Promise<Result<NfeInutilization>> {
+		return this.http.request<NfeInutilization>({
+			method: "POST",
+			path: "/invoices/inutilizations",
+			body: params,
+			idempotencyKey: options.idempotencyKey,
+		});
+	}
+
+	listInutilizations(
+		params: NfeInutilizationListParams,
+	): Promise<Result<Paginated<NfeInutilization>>> {
+		return this.http.list<NfeInutilization>(
+			"/invoices/inutilizations",
+			{
+				type: params.type,
+				companyId: params.companyId,
+				status: params.status,
+				limit: params.limit,
+				cursor: params.cursor,
+			},
+			mapPlain,
+		);
+	}
+
+	/** Numbering gaps per company and series (`GET /invoices/number-gaps`). */
+	numberGaps(params: NfeNumberGapsParams): Promise<Result<NfeNumberGap[]>> {
+		return this.http.request<NfeNumberGap[]>({
+			method: "GET",
+			path: "/invoices/number-gaps",
+			query: { type: params.type, companyId: params.companyId },
+		});
+	}
+
 	private listQuery(params: InvoiceListParams): Query {
 		return {
+			type: params.type,
+			origin: params.origin,
 			companyId: params.companyId,
 			status: params.status,
 			from: params.from,

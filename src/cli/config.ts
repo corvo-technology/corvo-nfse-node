@@ -33,6 +33,8 @@ export interface ClientFlags {
 	baseUrl?: string;
 }
 
+export const DEFAULT_BASE_URL = "https://api.corvo.tech";
+
 export function buildClient(flags: ClientFlags): Corvo {
 	const config = readConfig();
 	const options: CorvoOptions = {
@@ -40,4 +42,32 @@ export function buildClient(flags: ClientFlags): Corvo {
 		baseUrl: flags.baseUrl || process.env.CORVO_BASE_URL || config.baseUrl,
 	};
 	return new Corvo(options);
+}
+
+/** What `buildClient` would use: the base URL and where it came from, and the masked API key. */
+export function effectiveConfig(flags: ClientFlags): {
+	baseUrl: string;
+	baseUrlSource: "flag" | "env" | "file" | "default";
+	apiKey: string | null;
+	environment: "test" | "live" | null;
+} {
+	const config = readConfig();
+	const [baseUrl, baseUrlSource] = flags.baseUrl
+		? ([flags.baseUrl, "flag"] as const)
+		: process.env.CORVO_BASE_URL
+			? ([process.env.CORVO_BASE_URL, "env"] as const)
+			: config.baseUrl
+				? ([config.baseUrl, "file"] as const)
+				: ([DEFAULT_BASE_URL, "default"] as const);
+	const key = flags.apiKey || process.env.CORVO_API_KEY || config.apiKey;
+	return {
+		baseUrl,
+		baseUrlSource,
+		apiKey: key ? `${key.slice(0, 14)}...` : null,
+		environment: key?.startsWith("corvo_live_")
+			? "live"
+			: key?.startsWith("corvo_test_")
+				? "test"
+				: null,
+	};
 }
