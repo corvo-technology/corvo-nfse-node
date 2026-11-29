@@ -8,7 +8,7 @@ import type {
 	WebhookWithSecret as WebhookWithSecretSchema,
 } from "./openapi";
 
-/** The 12 event types of the contract. */
+/** The 42 event types of the contract. */
 export const WEBHOOK_EVENTS = [
 	"nfse.invoice.authorized",
 	"nfse.invoice.rejected",
@@ -22,6 +22,36 @@ export const WEBHOOK_EVENTS = [
 	"nfse.invoice.cancelled",
 	"nfse.invoice.cancellation_rejected",
 	"nfse.invoice.taker_rejected",
+	"nfe.document.authorized",
+	"nfe.document.rejected",
+	"nfe.document.denied",
+	"nfe.document.failed",
+	"nfe.document.reconciliation_required",
+	"nfe.document.manual_review",
+	"nfe.document.documents_ready",
+	"nfe.document.email_sent",
+	"nfe.document.email_failed",
+	"nfe.document.cancelled",
+	"nfe.document.cancellation_rejected",
+	"nfe.document.corrected",
+	"nfe.inutilization.completed",
+	"nfe.inutilization.rejected",
+	"nfce.document.authorized",
+	"nfce.document.rejected",
+	"nfce.document.denied",
+	"nfce.document.failed",
+	"nfce.document.reconciliation_required",
+	"nfce.document.manual_review",
+	"nfce.document.documents_ready",
+	"nfce.document.email_sent",
+	"nfce.document.email_failed",
+	"nfce.document.cancelled",
+	"nfce.document.cancellation_rejected",
+	"nfce.inutilization.completed",
+	"nfce.inutilization.rejected",
+	"nfce.contingency.deadline_near",
+	"nfe.contingency.entered",
+	"nfe.contingency.exited",
 ] as const satisfies readonly WebhookEventType[];
 
 /** Events you can subscribe to. `webhook.test` is only sent by `webhooks.test()` and cannot be subscribed. */

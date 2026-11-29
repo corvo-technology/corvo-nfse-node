@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Corvo } from "../../src/client";
+import type { NfeCreateParams } from "../../src/types/nfe";
 import { WEBHOOK_EVENTS } from "../../src/types/webhook";
 import { API_KEY, BASE_URL } from "../helpers";
 
@@ -54,6 +55,13 @@ for (const [path, item] of Object.entries(spec.paths)) {
 }
 
 const P = "00000000-0000-4000-8000-000000000001";
+const nfeBody = {
+	type: "nfe",
+	companyId: P,
+	items: [],
+	payments: [],
+	recipient: { taxId: "12345678909", name: "Ana" },
+} as unknown as NfeCreateParams;
 const file = Buffer.from("a,b\n1,2\n");
 
 type Call = (c: Corvo) => unknown;
@@ -63,6 +71,59 @@ type Call = (c: Corvo) => unknown;
  * when the API gains one, `spec/openapi.json` is refreshed and this test fails until it is mapped.
  */
 const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, string> }> = {
+	dpsSequence_check: { call: (c) => c.companies.dpsSequence.check(P), params: { id: P } },
+	dpsSequence_confirm: {
+		call: (c) => c.companies.dpsSequence.confirm(P, { lastNumber: 10 }),
+		params: { id: P },
+	},
+	companies_getNfeSettings: { call: (c) => c.companies.nfeSettings.get(P), params: { id: P } },
+	companies_updateNfeSettings: {
+		call: (c) => c.companies.nfeSettings.update(P, { defaultCsosn: "102" }),
+		params: { id: P },
+	},
+	integrationOperations_listPending: { call: (c) => c.integrations.operations.list() },
+	integrationOperations_get: {
+		call: (c) => c.integrations.operations.get(P),
+		params: { id: P },
+	},
+	integrationOperations_ignore: {
+		call: (c) => c.integrations.operations.ignore(P, { reason: "duplicated" }),
+		params: { id: P },
+	},
+	integrationOperations_resolve: {
+		call: (c) => c.integrations.operations.resolve(P, { sendEmail: false }),
+		params: { id: P },
+	},
+	invoices_resubmit: {
+		call: (c) => c.invoices.resubmit(P, nfeBody),
+		params: { id: P },
+	},
+	invoices_correct: {
+		call: (c) => c.invoices.correct(P, { correction: "Corrigir o endereco de entrega" }),
+		params: { id: P },
+	},
+	invoices_discard: { call: (c) => c.invoices.discard(P), params: { id: P } },
+	invoices_sync: { call: (c) => c.invoices.sync(P), params: { id: P } },
+	invoices_getByExternalId: {
+		call: (c) => c.invoices.getByExternalId("pedido-1"),
+		params: { externalId: "pedido-1" },
+	},
+	invoices_listInutilizations: {
+		call: (c) => c.invoices.listInutilizations({ type: "nfe" }),
+	},
+	invoices_createInutilization: {
+		call: (c) =>
+			c.invoices.createInutilization({
+				type: "nfe",
+				companyId: P,
+				series: 1,
+				start: 10,
+				end: 12,
+				justification: "Numeracao pulada por falha do sistema",
+			}),
+	},
+	invoices_numberGaps: { call: (c) => c.invoices.numberGaps({ type: "nfe" }) },
+	invoices_validate: { call: (c) => c.invoices.validate(nfeBody) },
 	accountantPackage_get: {
 		call: (c) => c.companies.accountantPackage.get(P),
 		params: { companyId: P },
@@ -311,9 +372,9 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 };
 
 describe("contract coverage", () => {
-	it("targets the contract 0.3.0 with 94 operations", () => {
-		expect(spec.info.version).toBe("0.3.0");
-		expect(operations).toHaveLength(94);
+	it("targets the contract 0.4.0 with 111 operations", () => {
+		expect(spec.info.version).toBe("0.4.0");
+		expect(operations).toHaveLength(111);
 	});
 
 	it("maps every operationId of the contract, and nothing else", () => {
@@ -365,6 +426,6 @@ describe("contract coverage", () => {
 	it("WEBHOOK_EVENTS equals the WebhookEventType enum of the contract", () => {
 		const contract = spec.components.schemas.WebhookEventType.enum ?? [];
 		expect([...WEBHOOK_EVENTS].sort()).toEqual([...contract].sort());
-		expect(contract).toHaveLength(12);
+		expect(contract).toHaveLength(42);
 	});
 });

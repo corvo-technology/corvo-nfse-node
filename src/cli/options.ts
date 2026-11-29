@@ -31,6 +31,22 @@ export interface CliOptions {
 	period?: string;
 	sendEmail?: boolean;
 	line?: string;
+	type?: string;
+	origin?: string;
+	justification?: string;
+	text?: string;
+	includeXml?: boolean;
+	series?: string;
+	start?: string;
+	end?: string;
+	crt?: string;
+	csosn?: string;
+	natOp?: string;
+	nfeSeries?: string;
+	nfceSeries?: string;
+	pCredSn?: string;
+	stateRegistration?: string;
+	lastNumber?: string;
 }
 
 export function commonOptions(command: Command): Command {

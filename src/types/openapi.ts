@@ -54,6 +54,8 @@ export interface ApiError {
 	/** Present (true) on 503: the request can be repeated. */
 	retryable?: boolean;
 	statusCode: number;
+	/** Only on NF-e errors: who has to act. `validation`: fix the fields in `details`. `configuration`: complete the company or wait for the release. `communication`: the SEFAZ did not answer; Corvo retries or checks by itself. */
+	type?: "communication" | "validation" | "configuration";
 }
 
 export interface Applicability {
@@ -139,6 +141,56 @@ export interface CalculatedTaxes {
 	iss?: TaxAmount;
 }
 
+export interface CalculateItem {
+	cest?: string | null;
+	/** CFOP, 4 digits. */
+	cfop: string;
+	code?: string;
+	description?: string;
+	/** Up to 2 decimals. */
+	discount?: number;
+	/** Up to 2 decimals. */
+	freight?: number;
+	/** GTIN, or leave out for "SEM GTIN". */
+	gtin?: string | null;
+	/** Up to 2 decimals. */
+	insurance?: number;
+	/** NCM, 8 digits. */
+	ncm: string;
+	/** Origin of the goods (`orig`). Same as `tax.origin`, which wins when both are sent; left out, the one of the company settings. */
+	origin?: number;
+	/** Up to 2 decimals. */
+	other?: number;
+	/** Up to 4 decimals. */
+	quantity: number;
+	/** Left out, the Simples defaults of the company apply (ICMSSN102, PIS/COFINS CST 49). */
+	tax?: NfeItemTax;
+	unit?: string;
+	/** Up to 10 decimals. */
+	unitPrice: number;
+	/** Approximate value of the taxes of the item (Lei 12.741/2012), up to 2 decimals. Left out, Corvo fills it from the IBPT table (by NCM and the UF of the issuer); what you send wins. */
+	vTotTrib?: number;
+}
+
+export interface CalculateRecipient {
+	/** Ignored by the preview. */
+	address?: {
+		[key: string]: unknown;
+	};
+	/** Ignored by the preview. */
+	email?: string | null;
+	/** Whether the recipient pays ICMS: 1 contributor, 2 exempt, 9 non-contributor. With CSOSN 101 and 9 the answer warns `CSOSN_101_NON_CONTRIBUTOR`. */
+	indIeDest?: 1 | 2 | 9;
+	/** Ignored by the preview. */
+	name?: string;
+	/** UF of the recipient. Accepted so the same body as the emission works; the approximate taxes use the UF of the issuer. */
+	state?: string;
+	/** Ignored by the preview. */
+	stateRegistration?: string | null;
+	/** Ignored by the preview. */
+	taxId?: string;
+}
+
 export interface CalculationMetadata {
 	calculatorVersion: string | null;
 	legalReferences: Array<string>;
@@ -158,6 +210,11 @@ export interface CancelInvoice {
 	/** Required (15–255 characters) to cancel an authorized NFS-e or an invoice being issued (processing); optional for a queued invoice. */
 	description?: string;
 	reason: "issue_error" | "service_not_provided" | "other";
+}
+
+export interface CancelNfe {
+	/** Why the NF-e is cancelled: 15 to 255 characters (`JUSTIFICATION_LENGTH`). Printable Latin-1 only. */
+	justification: string;
 }
 
 export interface Certificate {
@@ -202,12 +259,26 @@ export interface CnpjProfile {
 	/** False when the registry says the CNPJ is not active. */
 	active: boolean;
 	address: PostalAddress;
+	/** Main activity (CNAE, 7 digits). */
+	cnae: {
+		code: string;
+		description: string;
+	} | null;
 	legalName: string;
 	mei: boolean | null;
 	/** 7-digit IBGE code of the registered address. */
 	municipalityCode: string | null;
+	secondaryCnaes: Array<{
+		code: string;
+		description: string;
+	}>;
 	simples: boolean | null;
 	situation: string;
+	/** Default service code (cTribNac) that fits the main activity. Only a suggestion: confirm it before using it. Null when no code is a sure match. */
+	suggestedServiceCode: {
+		code: string;
+		description: string;
+	} | null;
 	tradeName: string;
 }
 
@@ -263,6 +334,11 @@ export interface CompleteCustomer {
 	email?: string;
 	name?: string;
 	taxId: string;
+}
+
+export interface ConfirmDpsNumbering {
+	/** Optional. The last DPS number already used: the next note takes the following one. Omit it to keep the numbering as it is. */
+	lastNumber?: number;
 }
 
 export interface CreateCompany {
@@ -330,14 +406,33 @@ export interface CreateInvoiceBatch {
 }
 
 export interface CreateServiceFavorite {
-	/** Default amount in cents. */
+	/** Service: default amount in cents. */
 	amountCents?: number | null;
+	/** Product: CEST, 7 digits. */
+	cest?: string | null;
+	cfop?: string | null;
+	/** Product: your own product code. */
+	code?: string;
+	/** Product: CSOSN. Leave out to follow the company. */
+	csosn?: "102" | "101" | "400" | "500" | null | null;
+	/** Service description, or the product name (up to 120 characters). */
 	description: string;
-	label: string;
-	/** Place of service (7 digits). */
+	/** Product: barcode, 8 to 14 digits. */
+	gtin?: string | null;
+	/** A `service` (fills the NFS-e) or a `product` (fills the NF-e and NFC-e items). */
+	kind?: "service" | "product";
+	/** Short name. Required for a service; a product uses its description. */
+	label?: string;
+	/** Service: place of service (7 digits). */
 	municipalityCode?: string | null;
-	/** cTribNac, 6 digits. */
-	serviceCode: string;
+	/** Product: NCM, 8 digits. Required for a product. */
+	ncm?: string;
+	origin?: number | null;
+	/** cTribNac, 6 digits. Required for a service. */
+	serviceCode?: string;
+	unit?: string | null;
+	/** Product: price of one unit, in reais. Required for a product. */
+	unitPrice?: number;
 }
 
 export interface CreateServiceTaxProfile {
@@ -382,6 +477,36 @@ export interface CreateWebhookConfig {
 		| "nfse.invoice.cancelled"
 		| "nfse.invoice.cancellation_rejected"
 		| "nfse.invoice.taker_rejected"
+		| "nfe.document.authorized"
+		| "nfe.document.rejected"
+		| "nfe.document.denied"
+		| "nfe.document.failed"
+		| "nfe.document.reconciliation_required"
+		| "nfe.document.manual_review"
+		| "nfe.document.documents_ready"
+		| "nfe.document.email_sent"
+		| "nfe.document.email_failed"
+		| "nfe.document.cancelled"
+		| "nfe.document.cancellation_rejected"
+		| "nfe.document.corrected"
+		| "nfe.inutilization.completed"
+		| "nfe.inutilization.rejected"
+		| "nfce.document.authorized"
+		| "nfce.document.rejected"
+		| "nfce.document.denied"
+		| "nfce.document.failed"
+		| "nfce.document.reconciliation_required"
+		| "nfce.document.manual_review"
+		| "nfce.document.documents_ready"
+		| "nfce.document.email_sent"
+		| "nfce.document.email_failed"
+		| "nfce.document.cancelled"
+		| "nfce.document.cancellation_rejected"
+		| "nfce.inutilization.completed"
+		| "nfce.inutilization.rejected"
+		| "nfce.contingency.deadline_near"
+		| "nfe.contingency.entered"
+		| "nfe.contingency.exited"
 	>;
 	/** HTTPS (or HTTP) address that receives the events. */
 	url: string;
@@ -434,20 +559,23 @@ export interface CursorPagination {
 }
 
 export interface CustomerAddress {
-	city?: string;
-	country?: string;
-	/** Incidence municipality (7 digits, IBGE code), when known. */
-	municipalityCode?: string;
-	state?: string;
-	street?: string;
-	zip?: string;
+	city: string;
+	/** IBGE city code, 7 digits. */
+	cityCode: string;
+	complement?: string | null;
+	district: string;
+	number: string;
+	state: string;
+	street: string;
+	/** CEP, 8 digits. */
+	zip: string;
 }
 
 export interface CustomerSnapshot {
 	address?: {
-		city: string;
+		city?: string;
 		country?: string;
-		state: string;
+		state?: string;
 	};
 	email?: string;
 	/** Customer outside Brazil: taxId (NIF) or noTaxIdReason, and the address abroad. */
@@ -463,6 +591,19 @@ export interface Deleted {
 	deleted: true;
 }
 
+export interface DpsNumberingCheck {
+	checkedAt: string | null;
+	/** True when every number asked was used, so more may be used after `suggestedNext`. */
+	moreMayBeUsed: boolean;
+	/** The number the next note would take. */
+	nextNumber: number;
+	series: string;
+	/** First number that is free for sure. */
+	suggestedNext: number;
+	/** Numbers, from `nextNumber` on, that the government already has. */
+	usedNumbers: Array<number>;
+}
+
 export interface DpsSequence {
 	/** The last DPS number used (0 when none yet). */
 	lastNumber: number;
@@ -471,6 +612,11 @@ export interface DpsSequence {
 
 export interface EmailOptions {
 	send?: boolean;
+}
+
+export interface EmitImport {
+	/** Email each issued invoice to the customer. Only rows that have a customer email are sent. */
+	sendEmail?: boolean;
 }
 
 export interface FiscalProfile {
@@ -535,6 +681,10 @@ export interface Health {
 	timestamp: string;
 	/** Seconds since the process started. */
 	uptime: number;
+}
+
+export interface IgnoreOperation {
+	reason: string;
 }
 
 export interface ImportCounters {
@@ -632,20 +782,64 @@ export interface IntegrationOperation {
 	/** Why no invoice was issued, for example `no_rule`, `customer_tax_id_missing`, `quota_exceeded`. */
 	blockReason: string | null;
 	commercialState: "pending" | "paid" | "refunded" | "disputed" | "canceled";
+	connectionId: string;
 	createdAt: string;
 	currency: string;
 	customer: {
+		address?: {
+			city?: string;
+			country?: string;
+			municipalityCode?: string;
+			state?: string;
+			street?: string;
+			zip?: string;
+		};
 		email: string | null;
 		name: string | null;
 		taxId: string | null;
 		taxIdMasked: boolean;
 	} | null;
+	environment: "test" | "live";
 	fiscalStatus: "none" | "blocked" | "needs_attention" | "submitted";
 	id: string;
 	invoiceId: string | null;
 	operationKey: string;
 	paidAt: string | null;
+	provider: string;
 	updatedAt: string;
+}
+
+export interface IntegrationOperationDetail {
+	amountCents: number;
+	blockReason: string | null;
+	commercialState: "pending" | "paid" | "refunded" | "disputed" | "canceled";
+	connectionId: string;
+	createdAt: string;
+	currency: string;
+	customer: {
+		[key: string]: unknown;
+	} | null;
+	environment: "test" | "live";
+	fiscalStatus: "none" | "blocked" | "needs_attention" | "submitted";
+	id: string;
+	invoiceId: string | null;
+	/** What the last attempt said, when it was refused. */
+	lastError: string | null;
+	operationKey: string;
+	paidAt: string | null;
+	provider: string;
+	/** Whether the invoice would be e-mailed to the customer. */
+	sendEmail: boolean;
+	service: {
+		code: string | null;
+		description: string | null;
+	};
+	updatedAt: string;
+}
+
+export interface IntegrationOperationResolved {
+	operation: IntegrationOperation;
+	outcome: IntegrationOperationRetry;
 }
 
 export interface IntegrationOperationRetry {
@@ -656,10 +850,13 @@ export interface IntegrationOperationRetry {
 
 export interface IntegrationProvider {
 	credentialFields: Array<{
+		afterUrl?: boolean;
 		generate?: boolean;
 		inWebhookUrl?: boolean;
 		key: string;
 		label: string;
+		optional?: boolean;
+		options?: Array<string>;
 		revealOnce?: boolean;
 		secret: boolean;
 	}>;
@@ -667,6 +864,7 @@ export interface IntegrationProvider {
 	name: string;
 	supportedFlows: Array<string>;
 	version: string;
+	webhookEvents?: Array<string>;
 	webhookInstructions: {
 		en: string;
 		pt: string;
@@ -774,6 +972,8 @@ export interface Invoice {
 		[key: string]: unknown;
 	};
 	tenantId: string;
+	/** The kind of note. Always `nfse` here; NF-e and NFC-e answer `nfe` and `nfce`. */
+	type: "nfse";
 	updatedAt: string;
 }
 
@@ -912,7 +1112,8 @@ export interface InvoiceOverview {
 	dailyActivity: Array<OverviewDay>;
 	from: string;
 	period: "7d" | "30d";
-	recentInvoices: Array<Invoice>;
+	/** The 5 newest notes of every type, told apart by `type`: an NFS-e is the whole invoice (`type: "nfse"`); an NF-e or NFC-e is a short line. */
+	recentInvoices: Array<Invoice | OverviewNfeItem>;
 	timezone: string;
 	to: string;
 }
@@ -927,7 +1128,8 @@ export interface InvoiceReviewResult {
 		| {
 				id: string;
 				outcome: "skipped";
-				reason: "not_found" | "not_in_manual_review" | "changed";
+				/** `dps_used_by_other_nfse`: retry refused because the portal already has this DPS number on another NFS-e; discard the invoice and issue the sale again (it gets a new number). */
+				reason: "not_found" | "not_in_manual_review" | "changed" | "dps_used_by_other_nfse";
 		  }
 	>;
 }
@@ -944,12 +1146,487 @@ export interface InvoiceService {
 	serviceProfileId?: string;
 }
 
+/** What `GET /invoices?type=all` shows of each document. Read the whole document with `GET /invoices/{id}`. */
+export interface InvoiceSummary {
+	accessKey: string | null;
+	/** Gross amount (NFS-e) or `vNF` (NF-e), a decimal text. */
+	amount: string | null;
+	companyId: string;
+	createdAt: string;
+	environment: "test" | "live";
+	externalId: string | null;
+	id: string;
+	issuedAt: string | null;
+	/** NFS-e number or NF-e number. */
+	number: number | null;
+	/** The state, in the vocabulary of the type (NFS-e or NF-e statuses). */
+	status: string;
+	type: "nfse" | "nfe" | "nfce";
+}
+
 export interface MunicipalityAgreement {
 	agreementType: string | null;
 	checkedAt: string | null;
 	/** Whether the municipality joined the national NFS-e system, as the Receita answered. */
 	status: "not_checked" | "active" | "inactive" | "unknown" | "not_found";
 }
+
+export interface NfceCard {
+	/** Authorization number. */
+	cAut?: string;
+	/** CNPJ of the payment institution. */
+	cnpj?: string;
+	/** Card brand, 2 digits (table of the NT). */
+	tBand?: string;
+	/** 1 payment integrated with the sales system (needs `cnpj` and `cAut`), 2 not integrated. */
+	tpIntegra?: 1 | 2;
+}
+
+export type NfceInvoiceRequest = NfceRequest & {
+	/** Selects the NFC-e (model 65, sale to the final consumer) instead of the NFS-e. */
+	type: "nfce";
+};
+
+export interface NfceOfflineAccepted {
+	/** The 44-character key of the NFC-e (`tpEmis` 9 at position 35). */
+	accessKey: string;
+	id: string;
+	/** Path to download the DANFCE with the notice "EMITIDA EM CONTINGÊNCIA" (`GET /invoices/{id}/pdf`). */
+	pdfUrl: string;
+	/** The QR Code v3 text of the off-line NFC-e, with the signature of the issuer. It is printed on the DANFCE. */
+	qrCode: string;
+	/** Present (and true) on the `200` answer to a repeated `Idempotency-Key`: nothing new was issued. */
+	replayed?: true;
+	status:
+		| "queued"
+		| "contingency_pending"
+		| "processing"
+		| "authorized"
+		| "rejected"
+		| "denied"
+		| "retry_pending"
+		| "reconciliation_required"
+		| "manual_review"
+		| "cancelling"
+		| "cancelled"
+		| "discarded";
+	type: "nfce";
+	/** Path to download the signed XML (`GET /invoices/{id}/xml`). */
+	xmlUrl: string;
+}
+
+export interface NfcePayment {
+	/** Up to 2 decimals. */
+	amount: number;
+	/** Cards, PIX and other electronic payments. The SEFAZ requires it with `tPag` 03, 04 and 17 (rejection 391): left out, Corvo sends `tpIntegra` 2 (not integrated). */
+	card?: NfceCard;
+	/** Payment means (tPag), 2 digits. */
+	tPag: string;
+}
+
+export interface NfceRecipient {
+	/** Required for a delivery sale (`indPres` 4). */
+	address?: NfeAddress;
+	email?: string;
+	name?: string;
+	/** CPF or CNPJ of the consumer. Required from the limit of the state (R$ 10.000,00 by default). */
+	taxId?: string;
+}
+
+export interface NfceRequest {
+	additionalInfo?: string;
+	/** Change (vTroco), up to 2 decimals. */
+	change?: number;
+	companyId: string;
+	/** Issue in off-line contingency (`tpEmis` 9): the NFC-e is numbered, signed and returned at once (`201`, status `contingency_pending`, with `qrCode`, `xmlUrl` and `pdfUrl`) and Corvo transmits it when the SEFAZ answers, within 24 hours. Left out, the company option "issue off-line automatically" decides when the SEFAZ cannot be reached; without it the NFC-e goes the normal way (`202`). */
+	contingency?: "offline";
+	externalId?: string;
+	/** Buyer presence: 1 in person, 4 delivery (needs the consumer CPF/CNPJ, name and address), 5 in person outside the issuer establishment. */
+	indPres?: 1 | 4 | 5;
+	items: Array<NfeItem>;
+	payments: Array<NfcePayment>;
+	recipient?: NfceRecipient;
+	/** Send the XML and the DANFCE to the e-mail of the consumer once the NFC-e is authorized. Only when there is an e-mail; never in the dry-run. */
+	sendEmail?: boolean;
+}
+
+export interface Nfe {
+	/** The 44-character key of the current attempt. A resubmission after a rejection draws a new key and keeps the number. */
+	accessKey: string | null;
+	additionalInfo: string | null;
+	/** How many times the XML was built and signed (1 on the first send). */
+	attempt: number;
+	authorizedAt: string | null;
+	/** The justification of the cancellation asked for. */
+	cancelReason: string | null;
+	cancelRequestedAt: string | null;
+	companyId: string;
+	/** When it was issued in contingency (`dhCont`): off-line for a NFC-e (`tpEmis` 9) or through the SVC for a NF-e (`tpEmis` 6 or 7). `null` when it was issued normally. */
+	contingencyAt?: string | null;
+	/** NFC-e only: the limit (24 hours) to transmit an off-line NFC-e. Corvo warns by e-mail and webhook after 20 hours. */
+	contingencyDeadlineAt?: string | null;
+	/** The reason of the contingency emission (`xJust`), for a NFC-e off-line or a NF-e through the SVC. */
+	contingencyReason?: string | null;
+	createdAt: string;
+	cStat: string | null;
+	/** True once the XML (`nfeProc`) and the DANFE can be downloaded; they stay available after a cancellation. */
+	documentsReady: boolean;
+	documentsReadyAt: string | null;
+	/** Same as for an NFS-e: `ready` once the XML and the DANFE are stored (the same as `documentsReady`). */
+	documentsStatus: "pending" | "ready";
+	emailSentAt: string | null;
+	/** The e-mail with the XML and the DANFE to the recipient. */
+	emailStatus: "queued" | "sent" | "failed" | null | null;
+	/** NF-e only: the `tpEmis` of the current key. `1` normal, `6` issued through the SVC-AN and `7` through the SVC-RS (the SEFAZ Virtual de Contingência, used when the SEFAZ of the state is out). Absent on a NFC-e. */
+	emissionType?: number;
+	environment: "test" | "live";
+	externalId: string | null;
+	/** NF-e only, and only on `GET /invoices/{id}`: the cancellation and the correction letters (CC-e) with their own `status` (`pending`, `registered` or `rejected`), `protocol` and dates, oldest first. Absent on a list and on a NFC-e. */
+	fiscalEvents?: Array<NfeEvent>;
+	id: string;
+	issuedAt: string | null;
+	items: Array<{
+		[key: string]: unknown;
+	}>;
+	lastError: NfeError | null | null;
+	model: 55 | 65;
+	natOp: string;
+	/** When Corvo looks at the SEFAZ again, if it does. */
+	nextCheckAt: string | null;
+	/** Assigned when the first attempt is made; it never changes. */
+	number: number | null;
+	/** The payments (`tPag`, `amount`) and the change. */
+	payment: {
+		[key: string]: unknown;
+	};
+	protocol: string | null;
+	/** NFC-e only: the QR Code (`infNFeSupl`) of the current attempt. Absent on an NF-e. */
+	qrCode?: string | null;
+	/** The recipient as it went in the XML. `null` on a NFC-e sold to an unidentified consumer. */
+	recipient: {
+		[key: string]: unknown;
+	} | null;
+	series: number | null;
+	/** Same as for an NFS-e: `completed` means authorized, documents ready and the requested e-mail resolved. */
+	stage: "pending" | "authorized" | "documents_ready" | "completed" | "failed" | "cancelled";
+	status:
+		| "queued"
+		| "contingency_pending"
+		| "processing"
+		| "authorized"
+		| "rejected"
+		| "denied"
+		| "retry_pending"
+		| "reconciliation_required"
+		| "manual_review"
+		| "cancelling"
+		| "cancelled"
+		| "discarded";
+	totals: {
+		vDesc: string;
+		vFrete: string;
+		vNF: string;
+		vOutro: string;
+		vProd: string;
+		vSeg: string;
+	};
+	/** `nfe` (model 55) or `nfce` (model 65). An NFS-e has no `type` field: a document without it is an NFS-e. */
+	type: "nfe" | "nfce";
+	updatedAt: string;
+	/** NFC-e only: the address to consult the note by its key (`infNFeSupl`). Absent on an NF-e. */
+	urlChave?: string | null;
+	xMotivo: string | null;
+}
+
+export interface NfeAccepted {
+	id: string;
+	/** Present (and true) when the same `Idempotency-Key` with the same body had already created this NF-e: nothing new was written. */
+	replayed?: true;
+	status:
+		| "queued"
+		| "contingency_pending"
+		| "processing"
+		| "authorized"
+		| "rejected"
+		| "denied"
+		| "retry_pending"
+		| "reconciliation_required"
+		| "manual_review"
+		| "cancelling"
+		| "cancelled"
+		| "discarded";
+	type: "nfe" | "nfce";
+}
+
+export interface NfeAddress {
+	city: string;
+	/** IBGE code, 7 digits. */
+	cityCode: string;
+	complement?: string | null;
+	district: string;
+	number: string;
+	state: string;
+	street: string;
+	/** CEP, 8 digits. */
+	zip: string;
+}
+
+export interface NfeError {
+	/** The cStat of a SEFAZ rejection (`225`), or a Corvo code (`SEFAZ_NO_ANSWER`, `SEFAZ_UNAVAILABLE`, `CERTIFICATE_NOT_FOUND`...). */
+	code: string;
+	/** What to do about a known SEFAZ rejection. */
+	hint?: string;
+	message: string;
+	/** `validation`: the SEFAZ rejected or denied the note, fix what the message says. `communication`: the SEFAZ did not answer; Corvo checks by the key, you do not resend. `configuration`: complete the company or the release. */
+	type: "communication" | "validation" | "configuration";
+}
+
+export interface NfeEvent {
+	createdAt: string;
+	cStat: string | null;
+	documentId: string;
+	id: string;
+	protocol: string | null;
+	/** `nSeqEvento`: always 1 for a cancellation; the n-th letter for a correction (at most 20). */
+	sequence: number;
+	/** `pending_check`: the SEFAZ did not answer; Corvo checks by the key and does not send another. */
+	status: "pending" | "pending_check" | "registered" | "rejected";
+	/** The justification or the correction. */
+	text: string | null;
+	/** 110111 cancellation, 110110 correction letter (CC-e). */
+	tpEvento: "110111" | "110110";
+	type: "cancellation" | "correction";
+	updatedAt: string;
+	/** The SEFAZ reason, as it came. */
+	xMotivo: string | null;
+}
+
+export interface NfeInutilization {
+	companyId: string;
+	createdAt: string;
+	cStat: string | null;
+	end: number;
+	environment: "test" | "live";
+	id: string;
+	justification: string;
+	model: 55 | 65;
+	protocol: string | null;
+	/** Present when the same `Idempotency-Key` with the same body had already created this request. */
+	replayed?: true;
+	series: number;
+	start: number;
+	/** `homologada`: the SEFAZ voided the range. `rejected`: it refused, and the range is free for a new request. */
+	status: "pending" | "homologada" | "rejected";
+	updatedAt: string;
+	xMotivo: string | null;
+}
+
+export type NfeInvoiceRequest = NfeRequest & {
+	/** Only with `options.type` `SCHEDULE` or `RECURRING`: the day of the first run, from tomorrow on. */
+	competenceDate?: string;
+	/** Only to schedule: `type` `SCHEDULE` (once) or `RECURRING` (needs `recurrence.frequency`). Same rules as the NFS-e. A NFC-e cannot be scheduled (`422 INVOICE_OPERATION_NOT_SUPPORTED`). */
+	options?: {
+		recurrence?: {
+			endsOn?: string;
+			frequency: "WEEKLY" | "BIWEEKLY" | "MONTHLY";
+		};
+		type?: "SCHEDULE" | "RECURRING";
+	};
+	/** Selects the NF-e (model 55) instead of the NFS-e. */
+	type: "nfe";
+};
+
+export interface NfeItem {
+	cest?: string | null;
+	/** CFOP, 4 digits. */
+	cfop: string;
+	code: string;
+	description: string;
+	/** Up to 2 decimals. */
+	discount?: number;
+	/** Up to 2 decimals. */
+	freight?: number;
+	/** GTIN, or leave out for "SEM GTIN". */
+	gtin?: string | null;
+	/** Up to 2 decimals. */
+	insurance?: number;
+	/** NCM, 8 digits. */
+	ncm: string;
+	/** Up to 2 decimals. */
+	other?: number;
+	/** Up to 4 decimals. */
+	quantity: number;
+	/** Left out, the Simples defaults of the company apply (ICMSSN102, PIS/COFINS CST 49). */
+	tax?: NfeItemTax;
+	unit: string;
+	/** Up to 10 decimals. */
+	unitPrice: number;
+	/** Approximate value of the taxes of the item (Lei 12.741/2012), up to 2 decimals. Left out, Corvo fills it from the IBPT table (by NCM and the UF of the issuer); what you send wins. */
+	vTotTrib?: number;
+}
+
+export interface NfeItemTax {
+	cofinsCst?: string;
+	/** Simples Nacional CSOSN. 101 gives the credit (needs the `pCredSN` of the company settings or of this item); 500 is ICMS charged before by substitution. */
+	csosn?: "102" | "101" | "400" | "500";
+	origin?: number;
+	/** CSOSN 101: rate of the credit in percent (up to 4 decimals). Left out, the one of the company settings is used. */
+	pCredSN?: number;
+	pisCst?: string;
+	/** CSOSN 500, informational: ICMS-ST rate in percent (up to 4 decimals). */
+	pST?: number;
+	/** CSOSN 500, informational: base of the ICMS-ST withheld before. Send it with `pST` and `vICMSSTRet`. */
+	vBCSTRet?: number;
+	/** CSOSN 101: value of the credit (`vCredICMSSN`), up to 2 decimals. Left out, it is the value of the item times `pCredSN`. */
+	vCredICMSSN?: number;
+	/** CSOSN 500, informational: ICMS-ST withheld before. */
+	vICMSSTRet?: number;
+	/** CSOSN 500, informational: ICMS of the substitute. */
+	vICMSSubstituto?: number;
+}
+
+export interface NfeNumberGap {
+	companyId: string;
+	/** Inclusive: a single number has `start` = `end`. */
+	end: number;
+	series: number;
+	start: number;
+}
+
+export interface NfePayment {
+	/** Up to 2 decimals. */
+	amount: number;
+	/** Cards, PIX and other electronic payments. The SEFAZ requires it with `tPag` 03, 04 and 17 (rejection 391): left out, Corvo sends `tpIntegra` 2 (not integrated). */
+	card?: NfceCard;
+	/** Payment means (tPag), 2 digits. */
+	tPag: string;
+}
+
+export interface NfeReadiness {
+	checkedAt: string | null;
+	companyId: string;
+	/** The status in a plain pt-BR sentence, ready to show. */
+	message: string;
+	missing: Array<string>;
+	/** True only when nothing is missing and the SEFAZ says the IE is enabled. */
+	ready: boolean;
+	registrations: Array<{
+		enabled: boolean;
+		stateRegistration: string;
+	}>;
+	/** With `sefaz_rejected`: the cStat the SEFAZ answered. */
+	sefazCStat: string | null;
+	/** With `sefaz_rejected`: the xMotivo the SEFAZ answered. */
+	sefazReason: string | null;
+	stateRegistration: string | null;
+	/** `unavailable`: the UF has no consulta or the SEFAZ did not answer (nothing is known; check the IE at the CCC). `sefaz_rejected`: the SEFAZ answered the consulta with a rejection; see `sefazCStat` and `sefazReason`. */
+	status:
+		| "ready"
+		| "ie_suggested"
+		| "ie_choose"
+		| "no_registration"
+		| "not_enabled"
+		| "not_credentialed"
+		| "ie_mismatch"
+		| "unavailable"
+		| "sefaz_rejected"
+		| "no_certificate"
+		| "company_incomplete";
+	/** The one enabled IE the SEFAZ has for the CNPJ, when there is exactly one. */
+	suggestedStateRegistration: string | null;
+}
+
+export interface NfeRecipient {
+	address: NfeAddress;
+	email?: string | null;
+	/** 1 contributor (needs `stateRegistration`), 2 exempt, 9 non-contributor. */
+	indIeDest: 1 | 2 | 9;
+	name: string;
+	stateRegistration?: string | null;
+	/** CPF or CNPJ (the alphanumeric CNPJ is accepted). */
+	taxId: string;
+}
+
+export interface NfeRequest {
+	additionalInfo?: string;
+	/** Change (vTroco), up to 2 decimals. */
+	change?: number;
+	companyId: string;
+	externalId?: string;
+	finNfe?: 1;
+	items: Array<NfeItem>;
+	/** Defaults to the one of the company. */
+	natOp?: string;
+	payments: Array<NfePayment>;
+	recipient: NfeRecipient;
+	/** Send the XML and the DANFE to the e-mail of the recipient once the NF-e is authorized. Only when the recipient has an e-mail; never in the dry-run. */
+	sendEmail?: boolean;
+	/** DANFE layout: 1 portrait, 2 landscape. */
+	tpImp?: 1 | 2;
+}
+
+export interface NfeSettings {
+	companyId: string;
+	/** 1 Simples Nacional, 4 MEI. */
+	crt: 1 | 4 | null | null;
+	defaultCofinsCst: string;
+	defaultCsosn: "102" | "101" | "400" | "500";
+	defaultNatOp: string;
+	defaultOrigin: number;
+	defaultPisCst: string;
+	defaultSeries: number;
+	enabledAt: string | null;
+	missing: Array<
+		| "address_street"
+		| "address_number"
+		| "address_district"
+		| "address_zip"
+		| "address_city_code"
+		| "address_state"
+		| "state_registration"
+		| "crt"
+	>;
+	/** Deprecated and ignored: the NFC-e is always issued off-line (contingency) by itself when the SEFAZ cannot be reached. */
+	nfceAutoOffline: boolean;
+	/** Series of the NFC-e (model 65). */
+	nfceDefaultSeries: number;
+	/** Credit rate of the Simples Nacional (percent); required to issue with CSOSN 101. */
+	pCredSN: number | null;
+	/** Can the company issue NF-e/NFC-e? Live with `?check=sefaz`; otherwise the last conclusive answer kept, or `null` when never checked. */
+	readiness: NfeReadiness | null | null;
+	/** Set only by `PUT`: the SEFAZ cadastro says the IE just saved will be refused. A warning, never a block. */
+	registrationWarning: string | null;
+	stateRegistration: string | null;
+}
+
+export interface NfeTimelineEntry {
+	at: string;
+	/** Only when the SEFAZ answered on this entry. */
+	cStat: string | null;
+	eventId: string | null;
+	from: string | null;
+	/** `status`: the NF-e moved to `status`. `event`: a correction letter, in its own `status`. A cancellation is not a separate entry: the request is the `cancelling` entry (justification in `text`) and the SEFAZ answer is in the `cancelled` entry, or in the entry that goes back to `authorized` when it refuses. */
+	kind: "status" | "event";
+	sequence: number | null;
+	status: string;
+	/** The justification of a cancellation request or the text of a correction letter. */
+	text: string | null;
+	tpEvento: string | null;
+	xMotivo: string | null;
+}
+
+export interface NfeValidation {
+	/** The key the next NF-e would get. The number is only read, not reserved, and `cNF` is random, so a real emission gets another key. */
+	accessKeyPreview: string;
+	valid: true;
+	/** The preview XML with a placeholder signature. Only with `includeXml=true`. */
+	xml?: string;
+}
+
+export type NfseInvoiceRequest = CreateInvoice & {
+	/** Optional: without it the request is an NFS-e, exactly as before. */
+	type?: "nfse";
+};
 
 export interface Obligation {
 	missingFields?: Array<string>;
@@ -958,15 +1635,34 @@ export interface Obligation {
 }
 
 export interface OverviewCounts {
+	/** NFS-e, NF-e and NFC-e authorized. */
 	authorized: number;
-	/** Queued and processing invoices. */
+	/** Queued and processing notes of every type. */
 	processing: number;
+	/** Rejected (NF-e also denied). */
 	rejected: number;
 }
 
 export interface OverviewDay {
 	count: number;
 	date: string;
+}
+
+export interface OverviewNfeItem {
+	accessKey: string | null;
+	/** Total of the note (`vNF`), a decimal text. */
+	amount: string | null;
+	authorizedAt: string | null;
+	companyId: string;
+	createdAt: string;
+	environment: "test" | "live";
+	externalId: string | null;
+	id: string;
+	number: number | null;
+	recipientName: string | null;
+	/** NF-e status, e.g. `authorized` or `denied`. */
+	status: string;
+	type: "nfe" | "nfce";
 }
 
 export interface PackageSummary {
@@ -1022,8 +1718,31 @@ export interface PlanPrice {
 }
 
 export interface PortalStatus {
+	/** The NF-e authorities already used by emissions. */
+	authorities: Array<{
+		/** An NF-e authority and environment: `nfe-<authority>-<tpAmb>`, `tpAmb` 1 production or 2 homologation. */
+		authority: string;
+		available: boolean;
+		retryAt: string | null;
+		since: string | null;
+	}>;
 	/** False while emission is paused because the national portal stopped answering; invoices wait in the queue. */
 	available: boolean;
+	connection: {
+		/** What the last connection probe saw for each enabled SEFAZ authority; empty when none is enabled or the data is not available. */
+		authorities: Array<{
+			/** An enabled SEFAZ authority and environment, named like the breaker list above. */
+			authority: string;
+			checkedAt: string;
+			/** True when the last TCP probe reached its host. */
+			reachable: boolean;
+		}>;
+		/** True when the trouble is on the Corvo side, not the portal. */
+		ourSide: boolean;
+		since: string | null;
+		/** What the connection tests see: `portal_down` when the national portal is down, or a problem on the Corvo side (`gov_unreachable_from_us`, `no_internet`, `emission_failures`). Invoices wait in the queue and are sent once the connection is back. */
+		state: "ok" | "portal_down" | "gov_unreachable_from_us" | "no_internet" | "emission_failures";
+	};
 	environment: "test" | "live";
 	retryAt: string | null;
 	since: string | null;
@@ -1039,6 +1758,13 @@ export interface PostalAddress {
 	zip: string;
 }
 
+export interface ProductCalculateRequest {
+	companyId: string;
+	items: Array<CalculateItem>;
+	recipient?: CalculateRecipient;
+	type: "nfe" | "nfce";
+}
+
 export interface PurchasePreview {
 	totalCents: number;
 	unitPriceCents: number;
@@ -1051,6 +1777,7 @@ export interface PutRules {
 
 export interface QuotaStatus {
 	activeCompanies: number;
+	avulsoBalance: number;
 	canEmit: boolean;
 	creditsRemaining: number;
 	creditsReserved: number;
@@ -1079,6 +1806,14 @@ export interface RegistryWarning {
 export interface RequestInvoiceEmail {
 	/** Send to this address instead of the customer e-mail on the invoice. */
 	email?: string;
+	/** Replace the download link of the note: the link of the e-mails already sent stops working and this e-mail carries a new one. */
+	regenerateLink?: boolean;
+}
+
+export interface ResolveOperation {
+	customer?: SaleCustomer;
+	sendEmail?: boolean;
+	service?: SaleService;
 }
 
 export interface ReviewInvoices {
@@ -1087,11 +1822,36 @@ export interface ReviewInvoices {
 	invoiceIds: Array<string>;
 }
 
+export interface SaleAddress {
+	city?: string;
+	country?: string;
+	municipalityCode?: string;
+	state?: string;
+	street?: string;
+	zip?: string;
+}
+
+export interface SaleCustomer {
+	address?: SaleAddress;
+	email?: string;
+	name?: string;
+	taxId: string;
+}
+
+export interface SaleService {
+	code?: string;
+	description?: string;
+}
+
 export interface SavedCustomer {
+	address: CustomerAddress | null | null;
 	createdAt: string;
 	email: string | null;
+	/** 1 contributor, 2 exempt, 9 non-contributor. */
+	indIeDest: 1 | 2 | 9 | null | null;
 	lastUsedAt: string;
 	name: string;
+	stateRegistration: string | null;
 	/** CPF or CNPJ, digits only. */
 	taxId: string;
 	updatedAt: string;
@@ -1115,6 +1875,8 @@ export interface Schedule {
 	next_run_on: string | null;
 	pause_reason: "customer" | "failures" | null | null;
 	status: "active" | "paused" | "completed" | "cancelled";
+	/** What each run issues: an NFS-e or an NF-e. */
+	type: "nfse" | "nfe";
 }
 
 export interface ScheduleRun {
@@ -1138,14 +1900,29 @@ export interface SendAccountantPackage {
 export interface ServiceFavorite {
 	/** Default amount, in cents. */
 	amountCents: number | null;
+	cest: string | null;
+	cfop: string | null;
+	/** Product: your own code. */
+	code: string | null;
 	companyId: string;
 	createdAt: string;
+	csosn: "102" | "101" | "400" | "500" | null | null;
 	description: string;
+	gtin: string | null;
 	id: string;
+	/** A service fills the NFS-e; a product fills the NF-e and NFC-e items. */
+	kind: "service" | "product";
 	label: string;
 	municipalityCode: string | null;
-	serviceCode: string;
+	/** Product: 8 digits. */
+	ncm: string | null;
+	origin: number | null;
+	/** Service only. */
+	serviceCode: string | null;
 	tenantId: string;
+	unit: string | null;
+	/** Product: price of one unit, in reais. */
+	unitPrice: number | null;
 }
 
 export interface ServiceFiscal {
@@ -1207,7 +1984,7 @@ export interface ServiceTaxProfile {
 
 export interface SetDpsSequence {
 	/** The number of the last DPS the company already issued in this series (see the DPS number in the last note, PDF or XML). The next note uses the following number. */
-	lastNumber?: number;
+	lastNumber: number;
 }
 
 export interface SubstituteInvoice {
@@ -1256,6 +2033,31 @@ export interface UpdateCompany {
 	tradeName?: string;
 }
 
+export interface UpdateCompanyNfeSettings {
+	/** Tax regime code (CRT). Leave it out: it follows the tax regime of the company (Simples Nacional is 1, MEI is 4). Only send it to override. */
+	crt?: 1 | 4;
+	/** Default COFINS CST (zeroed group, Simples Nacional). */
+	defaultCofinsCst?: "49";
+	/** Default CSOSN of the items (Simples Nacional): 102 and 400 without credit, 101 with credit (needs `pCredSN`), 500 ICMS charged before by substitution. */
+	defaultCsosn?: "102" | "101" | "400" | "500";
+	/** Nature of the operation used when the NF-e does not send one. */
+	defaultNatOp?: string;
+	/** Default origin of the goods. */
+	defaultOrigin?: number;
+	/** Default PIS CST (zeroed group, Simples Nacional). */
+	defaultPisCst?: "49";
+	/** Series used by default on new NF-e. */
+	defaultSeries?: number;
+	/** Deprecated and ignored. The NFC-e is always issued off-line (contingency, tpEmis 9) by itself when the SEFAZ cannot be reached. Still accepted so older integrations keep working. */
+	nfceAutoOffline?: boolean;
+	/** Series used by default on new NFC-e (apart from the NF-e one). */
+	nfceDefaultSeries?: number;
+	/** Rate of the credit allowed by the Simples Nacional (`pCredSN`), in percent, up to 4 decimals. Required to issue with CSOSN 101 (the value of the credit, `vCredICMSSN`, is the value of the item times this rate). Left out, the saved value stays; `null` clears it. */
+	pCredSN?: number | null;
+	/** State registration (IE) of the company, digits (dots and dashes are accepted). Validated for the state of the company; `ISENTO` is not valid for an issuer. Leave it out to use the IE the SEFAZ has for the CNPJ (when there is exactly one enabled; else 422 `STATE_REGISTRATION_REQUIRED`). */
+	stateRegistration?: string;
+}
+
 export interface UpdateCredentials {
 	credentials: {
 		[key: string]: string;
@@ -1263,9 +2065,15 @@ export interface UpdateCredentials {
 }
 
 export interface UpdateCustomer {
+	/** Address used to fill the NF-e recipient. Send null to remove. */
+	address?: CustomerAddress | null | null;
 	/** Send null to remove the saved email. */
 	email?: string | null;
+	/** 1 contributor, 2 exempt, 9 non-contributor. Send null to remove. */
+	indIeDest?: 1 | 2 | 9 | null | null;
 	name?: string;
+	/** State registration (IE). Send null to remove. */
+	stateRegistration?: string | null;
 }
 
 export interface UpdateImportRow {
@@ -1346,11 +2154,14 @@ export interface Webhook {
 
 export interface WebhookDelivery {
 	createdAt: string;
+	/** The NF-e the event is about (`nfe.*` events); `invoiceId` is absent for them. */
+	documentId?: string;
 	durationMs?: number;
 	environment: "test" | "live";
 	errorMessage?: string;
 	eventType: string;
 	id: string;
+	invoiceId?: string;
 	lastError?: string;
 	nextRetryAt?: string;
 	payload?: {
@@ -1377,7 +2188,37 @@ export type WebhookEventType =
 	| "nfse.invoice.fiscal_discrepancy"
 	| "nfse.invoice.cancelled"
 	| "nfse.invoice.cancellation_rejected"
-	| "nfse.invoice.taker_rejected";
+	| "nfse.invoice.taker_rejected"
+	| "nfe.document.authorized"
+	| "nfe.document.rejected"
+	| "nfe.document.denied"
+	| "nfe.document.failed"
+	| "nfe.document.reconciliation_required"
+	| "nfe.document.manual_review"
+	| "nfe.document.documents_ready"
+	| "nfe.document.email_sent"
+	| "nfe.document.email_failed"
+	| "nfe.document.cancelled"
+	| "nfe.document.cancellation_rejected"
+	| "nfe.document.corrected"
+	| "nfe.inutilization.completed"
+	| "nfe.inutilization.rejected"
+	| "nfce.document.authorized"
+	| "nfce.document.rejected"
+	| "nfce.document.denied"
+	| "nfce.document.failed"
+	| "nfce.document.reconciliation_required"
+	| "nfce.document.manual_review"
+	| "nfce.document.documents_ready"
+	| "nfce.document.email_sent"
+	| "nfce.document.email_failed"
+	| "nfce.document.cancelled"
+	| "nfce.document.cancellation_rejected"
+	| "nfce.inutilization.completed"
+	| "nfce.inutilization.rejected"
+	| "nfce.contingency.deadline_near"
+	| "nfe.contingency.entered"
+	| "nfe.contingency.exited";
 
 export interface WebhookRetried {
 	retried: true;

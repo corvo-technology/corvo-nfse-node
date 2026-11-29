@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0 (2026-11-28)
+
+Updates the SDK to the public API contract 0.4.0 (`spec/openapi.json`, 111 operations). Additive: no public method was removed or renamed.
+
+### Added
+
+- NF-e (model 55) and NFC-e (model 65) on `invoices`: `create` (`type: "nfe" | "nfce"`, `Idempotency-Key`; an off-line NFC-e answers `NfceOfflineAccepted`), `calculate` (products), `validate` (dry-run, `includeXml`), `get<Nfe>`, `list({ type })` and `iterate({ type })` (`nfe`, `nfce`, or `all` with `InvoiceSummary`), `cancel(id, { justification })`, `correct` (CC-e, NF-e only), `resubmit`, `discard`, `sync`, `timeline`.
+- `invoices.getByExternalId` (`GET /invoices/external/{externalId}`: exact match, `404`, `409 EXTERNAL_ID_AMBIGUOUS`) and the `externalId`, `type` and `origin` list filters.
+- Inutilization and numbering: `invoices.createInutilization`, `listInutilizations`, `numberGaps`.
+- `companies.nfeSettings.get/update`, `companies.dpsSequence.check/confirm`.
+- `integrations.operations.list/get/ignore/resolve`.
+- Webhook events: `WEBHOOK_EVENTS` now has the 42 events of the contract (`nfe.document.*`, `nfce.document.*`, inutilization and contingency).
+- Types for items (`ncm`, `cfop`, `tax.csosn`, `pCredSN`, `discount`, `freight`, `insurance`, `other`), recipient, payments (`tPag`, `card`), `Nfe`, events and settings.
+- CLI: `--type nfse|nfe|nfce` on `invoices list|create|calculate`; `invoices cancel --justification` for NF-e/NFC-e; new `invoices validate|correct|resubmit|discard|sync|timeline|by-external-id|inutilize|inutilizations|number-gaps`; `companies nfe-settings get|update`; `config show` (base URL in use and masked key); `corvo login` (asks base URL and hidden API key, checks them against the API, saves them); `config set <key-or-url>` recognizes a lone API key or URL and explains unknown keys; the config file is always 0600 and its directory 0700.
+
+### Compatibility notes
+
+- `invoices.get`, `invoices.cancel` and `invoices.list` keep returning the NFS-e `Invoice` by default; the NF-e shapes come through generics and overloads (`get<Nfe>(id)`, `list({ type: "nfe" })`, `cancel(id, { justification })`).
+- `invoices.events` still answers the NFS-e events; use `timeline` for an NF-e or NFC-e.
+- `invoices.create` and `invoices.calculate` accept the NF-e and NFC-e bodies in addition to the NFS-e one.
+
 ## 0.3.0 (2026-11-24)
 
 Updates the SDK to the public API contract 0.3.0 (`spec/openapi.json`, 94 operations).
