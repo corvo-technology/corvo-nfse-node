@@ -29,6 +29,7 @@ import type {
 	NfeTimelineEntry as NfeTimelineEntrySchema,
 	NfeValidation as NfeValidationSchema,
 	ProductCalculateRequest,
+	ProductCalculation as ProductCalculationSchema,
 	ResolveOperation,
 	UpdateCompanyNfeSettings,
 } from "./openapi";
@@ -45,6 +46,8 @@ export type NfeValidateParams = NfeInvoiceRequest | NfceInvoiceRequest;
 export type NfeResubmitParams = NfeInvoiceRequest;
 /** Body of `invoices.calculate` for products (`type` `nfe` or `nfce`). */
 export type ProductCalculateParams = ProductCalculateRequest;
+/** Answer of `invoices.calculate` for products: per-item `icmsSn` and approximate taxes, plus totals. */
+export type ProductCalculation = ProductCalculationSchema;
 export type NfeCalculateItem = CalculateItem;
 export type NfeCalculateRecipient = CalculateRecipient;
 

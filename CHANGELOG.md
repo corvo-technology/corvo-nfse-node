@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 (2026-11-28)
+
+Aligns the SDK with the final 0.4.0 contract (`spec/openapi.json`, request bodies now declared for `validate`, `resubmit`, `correct` and `createInutilization`).
+
+### Changed
+
+- `invoices.calculate` for products (`type: "nfe" | "nfce"`) now returns the typed `ProductCalculation` (items with `icmsSn`, `approximateTaxes`, `ibsCbs`, `warnings`, and `totals`); the NFS-e body still returns `InvoiceCalculation`.
+- `409 EXTERNAL_ID_AMBIGUOUS` of `invoices.getByExternalId`: `error.details` is the list of matching notes (`{ id, type, status, createdAt }`, type `CorvoExternalIdMatch`). `CorvoApiError.details` is now `CorvoErrorDetailItem[]` (a validation detail or a match).
+- Bundled spec updated to the final 0.4.0; `companies.nfeSettings.get(id, { check: "sefaz" })` and `corvo companies nfe-settings get --check-sefaz` ask the SEFAZ now.
+
 ## 0.4.0 (2026-11-28)
 
 Updates the SDK to the public API contract 0.4.0 (`spec/openapi.json`, 111 operations). Additive: no public method was removed or renamed.

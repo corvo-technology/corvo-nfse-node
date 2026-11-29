@@ -1,4 +1,4 @@
-import { CorvoApiError, type CorvoErrorDetail, type Result } from "./error";
+import { CorvoApiError, type CorvoErrorDetailItem, type Result } from "./error";
 import type { Paginated } from "./types/common";
 import { VERSION } from "./version";
 
@@ -180,7 +180,7 @@ export class HttpTransport {
 		else if (typeof record.error === "string") message = record.error;
 		else message = `Request failed with status ${response.status}`;
 		const details = Array.isArray(record.details)
-			? (record.details as CorvoErrorDetail[])
+			? (record.details as CorvoErrorDetailItem[])
 			: undefined;
 		const requestId = typeof record.requestId === "string" ? record.requestId : headerRequestId;
 		let retryAfter = typeof record.retryAfter === "number" ? record.retryAfter : undefined;

@@ -41,7 +41,7 @@ describe("headers", () => {
 		await corvo.health.live();
 		expect(calls[0].headers["X-API-Key"]).toBe(API_KEY);
 		expect(calls[0].headers["User-Agent"]).toBe(`corvo-nfse-node/${VERSION}`);
-		expect(VERSION).toBe("0.4.0");
+		expect(VERSION).toBe("0.4.1");
 	});
 });
 

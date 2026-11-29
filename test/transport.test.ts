@@ -105,7 +105,7 @@ describe("HttpTransport", () => {
 		expect(res.error?.code).toBe("ERROR_VALIDATION");
 		expect(res.error?.status).toBe(400);
 		expect(res.error?.requestId).toBe("req-123");
-		expect(res.error?.details?.[0].field).toBe("customer.taxId");
+		expect(res.error?.details?.[0]).toHaveProperty("field", "customer.taxId");
 	});
 
 	it("falls back to header X-Request-Id and http_<status> code when body has no code", async () => {

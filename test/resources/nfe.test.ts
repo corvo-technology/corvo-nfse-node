@@ -80,6 +80,34 @@ describe("NF-e / NFC-e on invoices", () => {
 		expect(JSON.parse(String(calls[0].init.body)).type).toBe("nfce");
 	});
 
+	it("returns the product calculation as is", async () => {
+		const calc = {
+			items: [
+				{
+					nItem: 1,
+					vProd: "10.00",
+					vTotTrib: null,
+					icmsSn: { csosn: "101", pCredSN: "1.25", vCredICMSSN: "0.13" },
+					approximateTaxes: null,
+					ibsCbs: null,
+					warnings: [],
+				},
+			],
+			totals: {
+				vProd: "10.00",
+				vTotTrib: null,
+				vTotTribPercent: null,
+				vCredICMSSN: "0.13",
+				ibsCbs: null,
+			},
+			warnings: [{ code: "X", message: "y" }],
+		};
+		const { corvo } = client(() => jsonResponse({ data: calc }));
+		const res = await corvo.invoices.calculate({ type: "nfe", companyId: COMPANY, items: [] });
+		expect(res.data?.items[0].icmsSn.csosn).toBe("101");
+		expect(res.data?.totals.vCredICMSSN).toBe("0.13");
+	});
+
 	it("validates with includeXml", async () => {
 		const { corvo, calls } = client(() =>
 			jsonResponse({ data: { valid: true, accessKeyPreview: "35".padEnd(44, "0") } }),
@@ -128,6 +156,26 @@ describe("NF-e / NFC-e on invoices", () => {
 		const res = await corvo.invoices.getByExternalId("x");
 		expect(res.error?.code).toBe("EXTERNAL_ID_AMBIGUOUS");
 		expect(res.error?.status).toBe(409);
+	});
+
+	it("exposes the matches of EXTERNAL_ID_AMBIGUOUS in error.details", async () => {
+		const matches = [
+			{ id: "a1", type: "nfe", status: "authorized", createdAt: "2026-11-01T10:00:00.000Z" },
+			{ id: "a2", type: "nfce", status: "rejected", createdAt: "2026-11-02T10:00:00.000Z" },
+		];
+		const { corvo } = client(() =>
+			jsonResponse(
+				{
+					statusCode: 409,
+					code: "EXTERNAL_ID_AMBIGUOUS",
+					message: "more than one",
+					details: matches,
+				},
+				{ status: 409 },
+			),
+		);
+		const res = await corvo.invoices.getByExternalId("x");
+		expect(res.error?.details).toEqual(matches);
 	});
 
 	it("cancels an NF-e with a justification", async () => {
@@ -205,13 +253,16 @@ describe("NF-e settings, DPS check and integration operations", () => {
 			jsonResponse({ data: { companyId: COMPANY, missing: [] } }),
 		);
 		await corvo.companies.nfeSettings.get(COMPANY);
+		await corvo.companies.nfeSettings.get(COMPANY, { check: "sefaz" });
 		await corvo.companies.nfeSettings.update(COMPANY, {
 			defaultCsosn: "101",
 			pCredSN: 1.5,
 		} as never);
 		expect(calls[0].url.pathname).toBe(`/v1/companies/${COMPANY}/nfe-settings`);
-		expect(calls[1].init.method).toBe("PUT");
-		expect(JSON.parse(String(calls[1].init.body)).defaultCsosn).toBe("101");
+		expect(calls[0].url.searchParams.has("check")).toBe(false);
+		expect(calls[1].url.searchParams.get("check")).toBe("sefaz");
+		expect(calls[2].init.method).toBe("PUT");
+		expect(JSON.parse(String(calls[2].init.body)).defaultCsosn).toBe("101");
 	});
 
 	it("checks and confirms the DPS numbering", async () => {
