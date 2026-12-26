@@ -7,7 +7,21 @@ const spec = JSON.parse(readFileSync(new URL("../spec/openapi.json", import.meta
 const refName = (ref) => ref.split("/").pop();
 const key = (k) => (/^[a-zA-Z_$][\w$]*$/.test(k) ? k : JSON.stringify(k));
 
-function emit(schema, indent = "") {
+// Response enums the API may grow: typed as open (`"a" | (string & {})`), so a new value is not a type error.
+const OPEN_ENUMS = new Set([
+	"Certificate.purpose",
+	"Company.proxyStatus",
+	"CompanyBatchResult.results.status",
+	"Invoice.warnings.code",
+	"MeiLimit.status",
+	"MeiLimitWarning.code",
+	"ProxyCertificate.holderKind",
+	"ProxyCertificate.purpose",
+	"ProxyCertificate.status",
+	"SavedForeignCustomer.noTaxIdReason",
+]);
+
+function emit(schema, indent = "", path = "") {
 	if (!schema || Object.keys(schema).length === 0) return "unknown";
 	if (schema.$ref) return refName(schema.$ref);
 	if (schema.allOf) return schema.allOf.map((s) => emit(s, indent)).join(" & ");
@@ -16,13 +30,14 @@ function emit(schema, indent = "") {
 		out = (schema.oneOf ?? schema.anyOf).map((s) => emit(s, indent)).join(" | ");
 	} else if (schema.enum) {
 		out = schema.enum.map((v) => JSON.stringify(v)).join(" | ");
+		if (OPEN_ENUMS.has(path)) out += " | (string & {})";
 	} else if (schema.type === "array") {
-		out = `Array<${emit(schema.items, indent)}>`;
+		out = `Array<${emit(schema.items, indent, path)}>`;
 	} else if (schema.type === "object" || schema.properties) {
 		const required = new Set(schema.required ?? []);
 		const lines = Object.entries(schema.properties ?? {}).map(([name, value]) => {
 			const doc = value.description ? `${indent}\t/** ${value.description.replace(/\*\//g, "*\\/")} */\n` : "";
-			return `${doc}${indent}\t${key(name)}${required.has(name) ? "" : "?"}: ${emit(value, `${indent}\t`)};`;
+			return `${doc}${indent}\t${key(name)}${required.has(name) ? "" : "?"}: ${emit(value, `${indent}\t`, `${path}.${name}`)};`;
 		});
 		if (schema.additionalProperties) {
 			const extra = schema.additionalProperties === true ? "unknown" : emit(schema.additionalProperties, `${indent}\t`);
@@ -43,9 +58,9 @@ for (const [name, schema] of Object.entries(spec.components.schemas)) {
 	const isPlainObject = (schema.type === "object" || schema.properties) && !schema.allOf && !schema.nullable;
 	const doc = schema.description ? `/** ${schema.description.replace(/\*\//g, "*\\/")} */\n` : "";
 	if (isPlainObject && !schema.additionalProperties) {
-		parts.push(`${doc}export interface ${name} ${emit(schema)}\n`);
+		parts.push(`${doc}export interface ${name} ${emit(schema, "", name)}\n`);
 	} else {
-		parts.push(`${doc}export type ${name} = ${emit(schema)};\n`);
+		parts.push(`${doc}export type ${name} = ${emit(schema, "", name)};\n`);
 	}
 }
 writeFileSync(new URL("../src/types/openapi.ts", import.meta.url), parts.join("\n"));

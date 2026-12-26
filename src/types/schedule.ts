@@ -24,11 +24,15 @@ export function isSchedule(value: unknown): value is Schedule {
 export interface ScheduleListParams {
 	status?: ScheduleStatus;
 	companyId?: string;
+	/** Document type of the schedules. */
+	type?: "nfse" | "nfe";
 	limit?: number;
 	cursor?: string;
 }
 
 export interface ScheduleRunListParams {
+	/** Document type of the schedule. */
+	type?: "nfse" | "nfe";
 	limit?: number;
 	cursor?: string;
 }

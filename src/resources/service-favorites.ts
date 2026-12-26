@@ -2,14 +2,19 @@ import type { Result } from "../error";
 import type { HttpTransport } from "../transport";
 import type { ServiceFavorite, ServiceFavoriteCreateParams } from "../types/company";
 
-/** Favorite services of a company (`/companies/{companyId}/service-favorites`). */
+/** Favorite services and products of a company (`/companies/{companyId}/service-favorites`). */
 export class ServiceFavoritesResource {
 	constructor(private readonly http: HttpTransport) {}
 
-	list(companyId: string): Promise<Result<ServiceFavorite[]>> {
+	/** `kind: "product"` lists the product favorites; the default is the services. */
+	list(
+		companyId: string,
+		params: { kind?: "service" | "product" } = {},
+	): Promise<Result<ServiceFavorite[]>> {
 		return this.http.request<ServiceFavorite[]>({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(companyId)}/service-favorites`,
+			query: { kind: params.kind },
 		});
 	}
 

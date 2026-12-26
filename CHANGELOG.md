@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0 (2026-12-25)
+
+Updates the SDK to the public API contract 0.6.0 (`spec/openapi.json`, 123 operations), covering 0.5.0, 0.6.0 and the unreleased additions. No method was removed or renamed.
+
+### Added
+
+- Office mode: `settings.get/update`, `certificates.listOffice/iterateOffice/uploadOffice/replaceOffice/removeOffice`, `companies.createBatch`, `companies.list({ proxyStatus })`; `Company` gains `certificateId`, `dpsSeries`, `proxyStatus`, `proxyCheckedAt`, `proxyLastError`; `Certificate` gains `purpose`; `Invoice` gains `certificate` and `authorizedBy`; `dpsSequence.set` takes `series`.
+- MEI yearly limit: `companies.meiLimit.get/setManualRevenue`, `openingDate` on companies and CNPJ lookups, `warnings` on invoices.
+- NF-e marketplaces: `companies.nfeMarketplaces.list/save/remove`, `indPres` and `intermediary` on the NF-e body.
+- Foreign trade: `service.foreignTrade` (type `InvoiceForeignTrade`); customers abroad (`id`, `foreign`); alphanumeric CNPJ.
+- `InvoiceSummary` gains `customerName`, `description`, `itemCount`, `scheduledFor`, `portalFlag`, `errorCode`, `errorMessage`; integration sale detail gains `remembersCustomer`; service tax profiles gain `pisCofinsCst` and `approximateTaxRates`; `simplesApuracao` accepts `ISS_MUNICIPAL`.
+- Parameters of the contract that the SDK did not send yet: `invoices.pdf(id, { layout })`, `invoices.sendEmail(id, { regenerateLink })`, `serviceFavorites.list(id, { kind })`, `schedules.list/listRuns({ type })`, `webhooks.deliveries.list({ invoiceId, documentId, eventType, status })`.
+- The new response enums are typed as open (`"ok" | "problem" | ... | (string & {})`).
+
+### Type changes to check when upgrading
+
+Runtime behavior of existing calls is unchanged, but TypeScript code may need a `null` check:
+
+- `Customer.taxId` is now `string | null` (`null` for a customer abroad; use `id`).
+- `Certificate.companyId` is now `string | null` (`null` for an office certificate, which `certificates.list` also returns when the company uses one).
+- `DpsSequenceSetParams.lastNumber` is now optional.
+- Response types (`Company`, `Certificate`, `Customer`, `InvoiceSummary` and others) have new required fields, which matters if you build them by hand, for example in test mocks.
+
 ## 0.4.1 (2026-11-28)
 
 Aligns the SDK with the final 0.4.0 contract (`spec/openapi.json`, request bodies now declared for `validate`, `resubmit`, `correct` and `createInutilization`).

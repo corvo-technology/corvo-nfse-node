@@ -6,6 +6,66 @@ Built from `git log --since=2026-10-26` and the diff of the controllers and DTOs
 
 ## Unreleased
 
+Additive, no version bump yet.
+
+- **One list of every type:** `InvoiceSummary` (`invoices_list` with `type=all`) gains `customerName`, `description`, `itemCount`, `scheduledFor`, `portalFlag`, `errorCode` and `errorMessage` (all nullable). `type=all` now accepts `origin` with `integration`, `schedule` or `import`; `dashboard` and `api` stay NFS-e only.
+- **Integrations, sale detail:** `IntegrationOperationDetail` (`integrationOperations_get`) gains `remembersCustomer` (boolean): true when the platform names a subscription that always bills the same customer, so confirming the customer on this sale also covers the next charges of that subscription. New `blockReason` `customer_memory_mismatch` (free text field, no schema change): the sale's e-mail differs from the customer remembered for its subscription.
+- **Customers:** the `search` of `customers_search` (and the MCP `customer_list` tool) also matches part of the e-mail.
+
+## 0.6.0 (2026-12-16)
+
+Contract `0.6.0` collects what reached `main` after 0.5.0: the NF-e sold through a marketplace (intermediary), the alphanumeric CNPJ and the customer abroad in Clientes. Every change is additive: nothing from 0.5.0 was removed or renamed, and a request valid in 0.5.0 is still valid. Treat `code` and enum values as open strings.
+
+- **NF-e marketplaces (#554):** new operations `nfeMarketplaces_list`, `nfeMarketplaces_save` and `nfeMarketplaces_delete` (`GET`, `POST /companies/{companyId}/nfe-marketplaces` and `DELETE /companies/{companyId}/nfe-marketplaces/{marketplaceId}`), with the new schema `NfeMarketplace` (`id`, `companyId`, `name`, `cnpj`, `storeId`, `createdAt`). They save the platforms a company sells on, to fill the NF-e `intermediary`. The same CNPJ updates the saved one; up to 30 per company. New error codes: `ERROR_MARKETPLACE_CNPJ_INVALID` (422), `ERROR_MARKETPLACES_LIMIT` (409) and `ERROR_MARKETPLACE_NOT_FOUND` (404).
+- **NF-e sale presence and intermediary (#540):** `NfeRequest` (body of `invoices_create`, `invoices_validate` and `invoices_resubmit` with `type: "nfe"`) gains the optional `indPres` (1, 2, 3, 4, 5 or 9) and `intermediary` (new schema `NfeIntermediary`: `cnpj` of the platform and `id`, the seller id there, `idCadIntTran`). Without them the NF-e is issued as before (`indPres` 1). With an `intermediary` and no `indPres`, `indPres` is 2. New issue code `NFE_INTERMEDIARY_INVALID` in the `details` of `422 NFE_VALIDATION_FAILED` (for example an invalid CNPJ, or an intermediary with `indPres` 5).
+- **Alphanumeric CNPJ (#502):** every CNPJ field and parameter accepts the alphanumeric CNPJ (letters in the first 12 characters, the last 2 are digits), with or without punctuation. The `taxId` of `customers_get`, `customers_update` and `customers_delete` and the `customerTaxId` filter of `invoices_list` have a wider `pattern`.
+- **Customer abroad in Clientes (#504):** a customer abroad is now saved after the invoice is accepted. `SavedCustomer` gains `id` (UUID) and `foreign` (new schema `SavedForeignCustomer`: country, NIF or the reason for not having one, and address); its `taxId` is null for a customer abroad. `customers_get`, `customers_update` and `customers_delete` accept that `id` in the `{taxId}` segment, and `customers_search` also matches the start of the NIF.
+- **Descriptions only:** `billing_getUsage` explains that `activeCompanies` counts only live (production) companies and that the limit is informative (#551).
+
+## 0.5.0 (2026-12-06)
+
+Contract `0.5.0` adds the **office mode** (an accountant's office issues for many companies with one certificate and the power of attorney each company grants). It is **off by default**: the operator turns it on with `NFSE_PROXY_MODE_ENABLED` and each workspace with `PATCH /settings`. Nothing from 0.4.0 was removed or renamed, and a workspace that does not use the mode sees no change except the new fields below. Treat `code` and enum values as open strings.
+
+- **New operations:** `settings_get` and `settings_update` (`/settings`), `certificates_listOffice`, `certificates_uploadOffice`, `certificates_replaceOffice`, `certificates_removeOffice` (`/certificates`, `/certificates/{id}/replace`, `/certificates/{id}`) and `companies_createBatch` (`POST /companies/batch`, up to 100 CNPJs, one answer per row).
+- **`Company`** gains `certificateId`, `dpsSeries`, `proxyStatus` (`unknown`, `ok`, `problem`), `proxyCheckedAt` and `proxyLastError` (a readable text; any CPF or CNPJ in it is hidden). `companies_list` takes `?proxyStatus=`. `companies_update` takes `certificateId` (also needs `nfse.certificates.view`).
+- **`Certificate`** gains `purpose` (`company` or `proxy`); `companyId` can be null. For an office certificate `subject` is only the holder name, never the CPF or CNPJ.
+- **`dpsSequence_set`** takes `series` (1 to 99999), only before the company reserves its first DPS number.
+- **`Invoice`** gains `certificate` (`{ id }` of the certificate that signed) and `authorizedBy` (`{ type, label }`, never the id of a user or key).
+- **New error codes** (HTTP errors carry the `ERROR_` prefix; `NFSE_PROXY_NOT_AUTHORIZED` is the `lastErrorCode` of a rejected note and has none): `ERROR_PROXY_MODE_UNAVAILABLE`, `ERROR_PROXY_MODE_DISABLED`, `ERROR_PROXY_MODE_IN_USE`, `ERROR_CERTIFICATE_IN_USE`, `ERROR_CERTIFICATE_NOT_IN_TENANT`, `ERROR_CERTIFICATE_NOT_ACTIVE`, `ERROR_CERTIFICATE_ALREADY_EXISTS`, `ERROR_PROXY_CERTIFICATE_NOT_ALLOWED` (NF-e and NFC-e need the own certificate of the company), `NFSE_PROXY_NOT_AUTHORIZED` (the note was refused for lack of power of attorney), `ERROR_CERTIFICATE_DETACH_NOT_ALLOWED` (`certificateId: null` only detaches an office certificate), `ERROR_DPS_SERIES_LOCKED`, `ERROR_DPS_SERIES_INVALID` and `ERROR_BATCH_TOO_LARGE`. `companies_createBatch` needs the office mode on.
+
+## 0.4.0 (2026-11-28)
+
+Contract `0.4.0` has **113 operations** (0.3.0 had 94 in the published file; the 13 new `operationId`s are listed below, and the `Since` column of [README.md](./README.md) marks them `0.4.0`). Nothing from 0.3.0 was removed or renamed, and nothing about NFS-e changed: every change is additive. Treat `code` and enum values as open strings.
+
+### Summary
+
+- **Yearly MEI limit:** `meiLimit_get` (`GET /companies/{id}/mei-limit`) and `meiLimit_setManualRevenue` (`PUT /companies/{id}/mei-limit/manual-revenue`). `Company` and `CnpjProfile` gain `openingDate`, which `companies_create` and `companies_update` accept. `invoices_calculate`, `invoices_validate` and `invoices_create` can carry the warnings `MEI_LIMIT_EXCEEDED` and `MEI_LIMIT_TOLERANCE_EXCEEDED` (optional `warnings`; the note is issued anyway).
+- **NF-e and NFC-e on `/v1/invoices`**, chosen by `type` (`nfe`, `nfce`; absent means NFS-e). Open to every account, test environment (homologação) only: production answers `422 NFE_PRODUCTION_DISABLED`. Details in the two sections below.
+- **Product tax calculation:** `invoices_calculate` (`POST /invoices/calculate`) accepts `type: "nfe"` or `"nfce"` and answers, per item and in total, the approximate tax value (Lei 12.741/2012, IBPT table of the issuer's state), the CSOSN 101 credit and the IBS/CBS group (null while the NF-e does not require it). Without the table or the NCM the approximate value is omitted with a warning. `invoices_get` of an NF-e/NFC-e gains `items[].fiscal`. The company NF-e settings gain `pCredSN` (required for CSOSN 101); CSOSN 101 and 500 are accepted.
+- **Validate:** `invoices_validate` (`POST /invoices/validate`), dry-run of an NF-e or NFC-e; `?includeXml=true` adds the XML.
+- **Correction letter:** `invoices_correct` (`POST /invoices/{id}/corrections`, NF-e only, up to 20 per note).
+- **Inutilization and number gaps:** `invoices_createInutilization`, `invoices_listInutilizations` (`/invoices/inutilizations`) and `invoices_numberGaps` (`GET /invoices/number-gaps`), for model 55 and 65.
+- **NF-e settings:** `companies_getNfeSettings` / `companies_updateNfeSettings` (`/companies/{id}/nfe-settings`), with `?check=sefaz` and `readiness`.
+- **Fiscal events and fixes:** `invoices_listEvents` answers the timeline of states and fiscal events of an NF-e; `invoices_resubmit` (`PUT /invoices/{id}`), `invoices_sync` and `invoices_discard` for a rejected note.
+- **Find a note by your own reference:** `invoices_getByExternalId` (`GET /invoices/external/{externalId}`) answers the note (NFS-e, NF-e or NFC-e) like `invoices_get`; none is `404`, more than one is `409 EXTERNAL_ID_AMBIGUOUS` with `details`, an array with one entry per match (`id`, `type`, `status`, `createdAt`). The exact `externalId` filter of `invoices_list` now also works for `type=nfe`, `nfce` and `all`.
+- **Product favorites:** `serviceFavorites_*` take `kind: "product"` (`?kind=product` lists the products) next to the service favorites.
+- **Webhooks:** `nfe.*` and `nfce.*` events, with `data.documentType` and `data.documentId`.
+- **E-mail and PDF/XML links:** `invoices_sendEmail` (`POST /invoices/{id}/email`) also sends NF-e and NFC-e and accepts `regenerateLink`; the e-mail carries direct download buttons instead of attachments.
+
+### Contract corrections in 0.4.0
+
+The 0.3.0 file left some NF-e and NFC-e routes without a declared body or parameter; they are now typed. Wire behaviour did not change.
+
+- **Request bodies** are now declared for `invoices_validate` (same as `invoices_create` for `type` `nfe` or `nfce`), `invoices_resubmit` (`NfeRequest`), `invoices_correct` (`{ correction }`, 15 to 1000 characters) and `invoices_createInutilization` (`companyId`, `type`, `series`, `start`, `end`, `justification` of 15 to 255 characters).
+- **`invoices_calculate`** answers `ProductCalculation` for `type` `nfe` or `nfce`: `items[]` (`nItem`, `vProd`, `vTotTrib`, `icmsSn`, `approximateTaxes`, `ibsCbs`, `warnings`), `totals` and `warnings`, each warning being `{ code, message }`.
+- **`companies_getNfeSettings`** now lists the `check` query parameter (`sefaz`).
+- **`invoices_getByExternalId`:** the `409 ERROR_EXTERNAL_ID_AMBIGUOUS` answer carries `details` as an array, like every other error, with one entry per note (`id`, `type`, `status`, `createdAt`). (It was never released, so no client depends on another shape.)
+
+### Other changes in this version
+
+- **Foreign trade for a customer abroad (fixes Sefin E0330):** `ServiceDto` (request of `invoices_create` and `invoices_calculate`) and `ServiceSnapshotDto` (the invoice answers) gain the optional `foreignTrade` object (new schema `ForeignTrade`, DPS `serv/comExt`). Required inside it: `serviceMode`, `relationship`, `currency`, `amountInCurrency`, `supportMechanismProvider`, `supportMechanismTaker`, `temporaryGoodsMovement`; optional: `importDeclarationNumber`, `exportRegistrationNumber`, `invoiceNumber`, `exchangeContractNumber`, `sendToMdic`, `resultCountry`. A request with `customer.foreign` and without `service.foreignTrade` now answers `422` (message in Portuguese) before queueing. MCP: `foreign_trade` in `nfse_issue`, `nfse_issue_batch` and `nfse_calculate`.
+
+- **MCP, superseding the confirmation rule below:** send `confirm: true` with the `confirmation_token` of the preview, and in live connections `nfse_issue`, `nfse_repeat`, `nfe_repeat`, `nfe_correct`, `nfse_review`, `schedule_update`, `schedule_resume`, `schedule_cancel`, a `certificate_upload` that replaces a certificate and an `nfse_email_resend` to a new address preview first too. The HTTP API is unchanged.
 - **MCP, breaking for clients that call these tools directly:** `import_emit`, `nfse_issue_batch`, `nfse_cancel` (also with `type` `nfe` and `nfce`), `nfse_substitute`, `nfe_inutilize`, `customer_delete` and `credits_purchase` now take an optional `confirm` boolean. Without `confirm: true` they change nothing and answer `{ status: "preview", done: false, message, preview }`; call again with `confirm: true` to act. A single `nfse_issue` is unchanged. Every tool in `tools/list` now carries MCP `annotations` (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). The REST routes are not affected.
 - MCP: `nfe_validate` may answer `warnings` (non-blocking, from the last SEFAZ check kept for the company: it may not be able to issue, or was never checked); `nfe_settings_get` and `nfe_settings_update` no longer show the deprecated `nfceAutoOffline`. `GET /companies/{id}/nfe-settings` now answers `registrationWarning` with the last known warning (as `PUT` does), `readiness.status` `sefaz_rejected` (cStat 257) is kept as the last answer, and `PUT` keeps the stored `nfceAutoOffline` when it is not sent. Additive.
 - `readiness.status` of `GET /companies/{id}/nfe-settings?check=sefaz` gains `sefaz_rejected` (the SEFAZ answered the consulta with a rejection) and `readiness` gains `sefazCStat` and `sefazReason` (null otherwise), so the person sees what the SEFAZ said. Additive.
@@ -15,7 +75,7 @@ Built from `git log --since=2026-10-26` and the diff of the controllers and DTOs
 - `GET /companies/{id}/nfe-settings` (`companies_getNfeSettings`) gains `?check=sefaz` and a `readiness` field (null when never checked). With `check=sefaz` it asks the SEFAZ "Consulta Cadastro" with the company certificate and answers `status` (`ready`, `ie_suggested`, `ie_choose`, `no_registration`, `not_enabled`, `not_credentialed`, `ie_mismatch`, `unavailable`, `no_certificate`, `company_incomplete`), a plain `message` and `suggestedStateRegistration`; without it no SEFAZ call is made and `readiness` is the last conclusive answer kept. There is no separate readiness route. MCP: `nfe_settings_get` takes `check_sefaz`. `PUT /companies/{id}/nfe-settings` may now leave `stateRegistration` out (the IE the SEFAZ has is used when exactly one is enabled; else `422 STATE_REGISTRATION_REQUIRED`), answers `registrationWarning` when the SEFAZ says the saved IE will be refused, and an NF-e/NFC-e is stopped with `422 STATE_REGISTRATION_NOT_ENABLED` when a fresh consulta says so. Additive.
 - `GET /fiscal-portal/status` answers a new field, `connection` (`state`, `since`, `ourSide`): what the connection tests see (`ok`, `portal_down`, `gov_unreachable_from_us`, `no_internet`, `emission_failures`). Additive; invoices wait in the queue in every state.
 
-## Next: NFC-e in test mode (homologação)
+### NFC-e in test mode (homologação)
 
 NFC-e (consumer sale, model 65) joins the same `/invoices` routes with `type: "nfce"`. It is open to every account (no release; production answers `422 NFE_PRODUCTION_DISABLED` until it is turned on), runs only against the SEFAZ test environment and starts in SP. Nothing about NFS-e or NF-e changed: the NFC-e only adds values and optional fields.
 
@@ -27,11 +87,11 @@ NFC-e (consumer sale, model 65) joins the same `/invoices` routes with `type: "n
 - New webhook events, with `data.documentType: "nfce"`: `nfce.document.authorized`, `.rejected`, `.denied`, `.failed`, `.reconciliation_required`, `.manual_review`, `.documents_ready`, `.email_sent`, `.email_failed`, `.cancelled`, `.cancellation_rejected`, and `nfce.inutilization.completed` / `nfce.inutilization.rejected`.
 - MCP: `type: "nfce"` in `nfse_issue`, `nfse_list` (and `all`), `nfse_get`, `nfse_cancel`, `nfse_review` and the downloads; `nfe_validate` takes `type`; `nfe_inutilize` and `nfe_number_gaps` take `model` 55 or 65; `nfe_settings_update` takes `nfce_default_series`.
 
-## Next: NF-e in test mode (homologação)
+### NF-e in test mode (homologação)
 
 NF-e (goods, model 55) joins the API **inside the existing `/invoices` routes**, chosen by a `type`. It is open to every account (no release; production answers `422 NFE_PRODUCTION_DISABLED` until it is turned on), runs only against the SEFAZ test environment, and is for Simples Nacional / MEI companies in every state. Corvo does not calculate NF-e taxes: the caller sends CFOP, NCM and CSOSN.
 
-### Note for SDK and client generators: nothing about NFS-e changed
+#### Note for SDK and client generators: nothing about NFS-e changed
 
 - No NFS-e route, field, enum value, status or error code was renamed or removed. A request without `type` is an NFS-e, and an NFS-e answer still has no `type` (absent means `nfse`).
 - `invoices_create` accepts `type: "nfe"` in the body; its `202` answer for an NF-e (`200` when the same `Idempotency-Key` is repeated) is `{ type: "nfe", id, status, replayed? }`. `invoices_list` takes `type=nfse|nfe|all` (default `nfse`): `nfe` lists NF-e, `all` answers a summary shape with a keyset cursor, and the NFS-e-only filters (`from`, `to`, `externalId`, `customerTaxId`, `origin`) are refused with `400` for `nfe` and `all`.
@@ -39,7 +99,7 @@ NF-e (goods, model 55) joins the API **inside the existing `/invoices` routes**,
 - An NF-e issue (`POST`) and a resubmission (`PUT`) require the `Idempotency-Key` header (1 to 200 characters); for an NFS-e it stays optional.
 - Treat `code` as an open string: new ones appear (`NFE_VALIDATION_FAILED`, `COMPANY_NFE_INCOMPLETE`, `STATE_REGISTRATION_INVALID`, `UF_NOT_ENABLED`, `NFE_PRODUCTION_DISABLED`, `NFE_INVALID_STATE`, `JUSTIFICATION_LENGTH`, `CORRECTION_LENGTH`, `CORRECTION_LIMIT_REACHED`, `INUTILIZATION_RANGE_*`, `IDEMPOTENCY_KEY_*`, `INVOICE_OPERATION_NOT_SUPPORTED`, ...). NF-e errors add `type` (`communication`, `validation` or `configuration`).
 
-### New operations (tag `NF-e` for the company settings; the others are tagged `Invoices`)
+#### New operations (tag `NF-e` for the company settings; the others are tagged `Invoices`)
 
 | Operation | Route | What it does |
 | --- | --- | --- |
@@ -54,11 +114,11 @@ NF-e (goods, model 55) joins the API **inside the existing `/invoices` routes**,
 
 Existing operations that gained the NF-e behaviour: `invoices_create`, `invoices_list`, `invoices_get`, `invoices_cancel`, `invoices_listEvents` (for an NF-e it answers the timeline of states and fiscal events, not paginated), `invoices_downloadXml` (authorized `nfeProc`), `invoices_downloadPdf` (DANFE) and `invoices_createDownloadUrl`.
 
-### Webhooks
+#### Webhooks
 
 New events, with `data.documentType: "nfe"` and `data.documentId` instead of `invoiceId`: `nfe.document.authorized`, `.rejected`, `.denied`, `.failed`, `.reconciliation_required`, `.manual_review`, `.cancelled`, `.cancellation_rejected`, `.corrected`, `.documents_ready`, `.email_sent`, `.email_failed`, and `nfe.inutilization.completed` / `nfe.inutilization.rejected`. The NFS-e events and their payload did not change; the filter by `invoiceId` keeps working.
 
-### MCP
+#### MCP
 
 `nfse_issue`, `nfse_list`, `nfse_get`, `nfse_cancel`, `nfse_review`, `nfse_get_download_url` and `nfse_download_pdf` take an optional `type` (`nfse` default, `nfe`; `nfse_list` also `all`); without it they behave exactly as before. New tools, listed for every account: `nfe_validate`, `nfe_correct`, `nfe_inutilize`, `nfe_number_gaps`, `nfe_settings_get`, `nfe_settings_update`.
 

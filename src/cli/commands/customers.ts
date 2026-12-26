@@ -7,7 +7,8 @@ import { readPayload } from "../payload";
 
 function toRow(customer: Customer): Record<string, unknown> {
 	return {
-		taxId: customer.taxId,
+		taxId: customer.taxId ?? "-",
+		id: customer.id,
 		name: customer.name,
 		email: customer.email ?? "-",
 		lastUsedAt: customer.lastUsedAt,
@@ -33,7 +34,7 @@ export function registerCustomers(program: Command): void {
 			printPage(result.data, toRow);
 		});
 
-	commonOptions(customers.command("get").description("Get a saved customer by CPF/CNPJ"))
+	commonOptions(customers.command("get").description("Get a saved customer by CPF/CNPJ or id"))
 		.argument("<taxId>")
 		.action(async function (this: Command, taxId: string) {
 			const opts = this.opts() as CliOptions;

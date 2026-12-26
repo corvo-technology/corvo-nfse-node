@@ -11,6 +11,7 @@ import { IntegrationsResource } from "./resources/integrations";
 import { InvoicesResource } from "./resources/invoices";
 import { PlansResource } from "./resources/plans";
 import { SchedulesResource } from "./resources/schedules";
+import { SettingsResource } from "./resources/settings";
 import { WebhooksResource } from "./resources/webhooks";
 import { type FetchLike, HttpTransport } from "./transport";
 
@@ -39,6 +40,7 @@ export class Corvo {
 	readonly invoices: InvoicesResource;
 	readonly plans: PlansResource;
 	readonly schedules: SchedulesResource;
+	readonly settings: SettingsResource;
 	readonly webhooks: WebhooksResource;
 
 	constructor(options: CorvoOptions = {}) {
@@ -67,6 +69,7 @@ export class Corvo {
 		this.imports = new ImportsResource(http);
 		this.integrations = new IntegrationsResource(http);
 		this.schedules = new SchedulesResource(http);
+		this.settings = new SettingsResource(http);
 		this.companies = new CompaniesResource(http);
 		this.health = new HealthResource(http);
 		this.webhooks = new WebhooksResource(http);

@@ -4,16 +4,21 @@ import type {
 	AccountantSettings,
 	AccountantSettingsUpdate,
 	CompanyAddress,
+	CompanyBatchItem as CompanyBatchItemSchema,
+	CompanyBatchResult as CompanyBatchResultSchema,
 	Company as CompanySchema,
+	CreateCompaniesBatch,
 	CreateCompany,
 	CreateServiceFavorite,
 	CreateServiceTaxProfile,
 	DpsSequence as DpsSequenceSchema,
 	FiscalProfile as FiscalProfileSchema,
+	MeiLimit as MeiLimitSchema,
 	SendAccountantPackage,
 	ServiceFavorite as ServiceFavoriteSchema,
 	ServiceTaxProfile as ServiceTaxProfileSchema,
 	SetDpsSequence,
+	SetMeiManualRevenue,
 	UpdateAccountantPackage,
 	UpdateCompany,
 	UpdateServiceTaxProfile,
@@ -48,3 +53,11 @@ export type ServiceTaxProfileUpdateParams = UpdateServiceTaxProfile;
 
 export type ServiceFavorite = ServiceFavoriteSchema;
 export type ServiceFavoriteCreateParams = CreateServiceFavorite;
+
+export type CompanyProxyStatus = CompanySchema["proxyStatus"];
+export type CompanyBatchItem = CompanyBatchItemSchema;
+export type CompanyBatchParams = CreateCompaniesBatch;
+export type CompanyBatchResult = CompanyBatchResultSchema;
+
+export type MeiLimit = MeiLimitSchema;
+export type MeiManualRevenueParams = SetMeiManualRevenue;

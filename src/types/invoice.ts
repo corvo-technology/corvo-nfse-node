@@ -5,12 +5,14 @@ import type {
 	CreateInvoiceBatch,
 	CustomerAddress,
 	ForeignCustomer,
+	ForeignTrade,
 	InvoiceBatch,
 	InvoiceBatchError as InvoiceBatchErrorSchema,
 	InvoiceBatchItem as InvoiceBatchItemSchema,
 	InvoiceBatchResult as InvoiceBatchResultSchema,
 	InvoiceCalculation as InvoiceCalculationSchema,
 	InvoiceCustomer,
+	InvoiceCustomerAddress as InvoiceCustomerAddressSchema,
 	InvoiceDownloadUrl as InvoiceDownloadUrlSchema,
 	InvoiceEmailRequest,
 	InvoiceEvent as InvoiceEventSchema,
@@ -50,8 +52,11 @@ export type InvoiceCancelParams = CancelInvoice;
 export type InvoiceStage = InvoiceSchema["stage"];
 
 export type InvoiceCustomerInput = InvoiceCustomer;
-export type InvoiceCustomerAddress = CustomerAddress;
+export type InvoiceCustomerAddress = CustomerAddress &
+	Pick<InvoiceCustomerAddressSchema, "country" | "municipalityCode">;
 export type InvoiceForeignCustomer = ForeignCustomer;
+/** `service.foreignTrade`: required when `customer.foreign` is sent. */
+export type InvoiceForeignTrade = ForeignTrade;
 export type InvoiceServiceInput = InvoiceService;
 export type InvoiceServiceFiscal = ServiceFiscal;
 export type InvoiceOptionsInput = InvoiceOptions;
@@ -103,7 +108,7 @@ export interface InvoiceListParams {
 	from?: string;
 	to?: string;
 	externalId?: string;
-	/** CPF (11 digits) or CNPJ (14 digits) of the customer, digits only. */
+	/** CPF (11 digits) or CNPJ (14 characters, may be alphanumeric) of the customer, no punctuation. */
 	customerTaxId?: string;
 	limit?: number;
 	cursor?: string;
