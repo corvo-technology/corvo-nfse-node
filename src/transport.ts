@@ -11,6 +11,7 @@ export interface TransportOptions {
 	timeoutMs?: number;
 	fetch?: FetchLike;
 	allowInsecureHttp?: boolean;
+	workspaceId?: string;
 }
 
 export type Query = Record<string, string | number | undefined>;
@@ -24,6 +25,8 @@ export interface RequestOptions {
 	body?: unknown;
 	idempotencyKey?: string;
 	unwrap?: Unwrap;
+	/** Workspace of this request; defaults to the one of the transport. */
+	workspaceId?: string;
 }
 
 export interface DownloadedFile {
@@ -38,6 +41,17 @@ interface RawPage {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** Routes whose contract has no `Corvo-Workspace` header: the API refuses it on `/workspaces*`. */
+const WITHOUT_WORKSPACE = /^\/(workspaces|plans|health)(\/|$)/;
+
+/** An empty id would silently fall back to the workspace of the key, so it is a programming error. */
+function assertWorkspaceId(workspaceId: unknown): string {
+	if (typeof workspaceId !== "string" || workspaceId.trim() === "") {
+		throw new Error("Corvo: workspaceId must be a non-empty string");
+	}
+	return workspaceId;
+}
 
 export const mapPlain = <T>(raw: unknown): T => raw as T;
 
@@ -72,6 +86,7 @@ export class HttpTransport {
 	private readonly timeoutMs: number;
 	private readonly fetchImpl: FetchLike;
 	private readonly allowInsecureHttp: boolean;
+	private readonly workspaceId?: string;
 
 	constructor(options: TransportOptions) {
 		this.apiKey = options.apiKey;
@@ -80,6 +95,9 @@ export class HttpTransport {
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
 		this.allowInsecureHttp = options.allowInsecureHttp ?? false;
+		if (options.workspaceId !== undefined) {
+			this.workspaceId = assertWorkspaceId(options.workspaceId);
+		}
 		this.validateBaseUrl();
 	}
 
@@ -123,6 +141,10 @@ export class HttpTransport {
 			body = JSON.stringify(options.body);
 		}
 		if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+		const workspaceId = options.workspaceId ?? this.workspaceId;
+		if (workspaceId !== undefined && !WITHOUT_WORKSPACE.test(options.path)) {
+			headers["Corvo-Workspace"] = assertWorkspaceId(workspaceId);
+		}
 		return { headers, body };
 	}
 
@@ -251,8 +273,15 @@ export class HttpTransport {
 		path: string,
 		query: Query | undefined,
 		mapItem: (raw: unknown) => T,
+		workspaceId?: string,
 	): Promise<Result<Paginated<T>>> {
-		const res = await this.request<RawPage>({ method: "GET", path, query, unwrap: "none" });
+		const res = await this.request<RawPage>({
+			method: "GET",
+			path,
+			query,
+			unwrap: "none",
+			workspaceId,
+		});
 		if (res.error) return { error: res.error };
 		return { data: { data: res.data?.data.map(mapItem), pagination: res.data?.pagination } };
 	}
@@ -261,10 +290,11 @@ export class HttpTransport {
 		path: string,
 		query: Query | undefined,
 		mapItem: (raw: unknown) => T,
+		workspaceId?: string,
 	): AsyncGenerator<T, void, undefined> {
 		let cursor = query?.cursor;
 		for (;;) {
-			const page = await this.list(path, { ...query, cursor }, mapItem);
+			const page = await this.list(path, { ...query, cursor }, mapItem, workspaceId);
 			if (page.error) throw page.error;
 			for (const item of page.data.data) yield item;
 			if (!page.data.pagination.hasMore) return;

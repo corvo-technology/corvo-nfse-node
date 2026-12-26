@@ -1,6 +1,6 @@
 import type { Result } from "../error";
 import { type DownloadedFile, type HttpTransport, type Query, mapPlain } from "../transport";
-import type { Paginated } from "../types/common";
+import type { CallOptions, Paginated } from "../types/common";
 import type {
 	Invoice,
 	InvoiceBatchItem,
@@ -43,7 +43,7 @@ import type {
 } from "../types/nfe";
 import type { Schedule } from "../types/schedule";
 
-export interface InvoiceIdempotencyOptions {
+export interface InvoiceIdempotencyOptions extends CallOptions {
 	idempotencyKey?: string;
 }
 
@@ -90,6 +90,7 @@ export class InvoicesResource {
 			path: "/invoices",
 			body: params,
 			idempotencyKey: options.idempotencyKey,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -100,11 +101,15 @@ export class InvoicesResource {
 	 * you sent, fix only the rejected ones and send them again. Send an `idempotencyKey` per item: the
 	 * `Idempotency-Key` header is not used by this route.
 	 */
-	createBatch(invoices: InvoiceBatchItem[]): Promise<Result<InvoiceBatchSummary>> {
+	createBatch(
+		invoices: InvoiceBatchItem[],
+		options: CallOptions = {},
+	): Promise<Result<InvoiceBatchSummary>> {
 		return this.http.request<InvoiceBatchSummary>({
 			method: "POST",
 			path: "/invoices/batches",
 			body: { invoices },
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -112,15 +117,23 @@ export class InvoicesResource {
 	 * Pre-emission tax estimate (`POST /invoices/calculate`): nothing is issued, stored or charged.
 	 * A fiscal problem is not an error: it comes back with `status: "blocked"`.
 	 */
-	calculate(params: ProductCalculateParams): Promise<Result<ProductCalculation>>;
-	calculate(params: InvoiceCreateParams): Promise<Result<InvoiceCalculation>>;
+	calculate(
+		params: ProductCalculateParams,
+		options?: CallOptions,
+	): Promise<Result<ProductCalculation>>;
+	calculate(
+		params: InvoiceCreateParams,
+		options?: CallOptions,
+	): Promise<Result<InvoiceCalculation>>;
 	calculate(
 		params: InvoiceCreateParams | ProductCalculateParams,
+		options: CallOptions = {},
 	): Promise<Result<InvoiceCalculation | ProductCalculation>> {
 		return this.http.request<InvoiceCalculation | ProductCalculation>({
 			method: "POST",
 			path: "/invoices/calculate",
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -128,39 +141,60 @@ export class InvoicesResource {
 	 * Get an invoice by id. An NF-e or NFC-e has `type: "nfe" | "nfce"`: call `get<Nfe>(id)` when you
 	 * know it is one (the default `Invoice` is the NFS-e).
 	 */
-	get<T extends Invoice | Nfe = Invoice>(id: string): Promise<Result<T>> {
+	get<T extends Invoice | Nfe = Invoice>(
+		id: string,
+		options: CallOptions = {},
+	): Promise<Result<T>> {
 		return this.http.request<T>({
 			method: "GET",
 			path: `/invoices/${encodeURIComponent(id)}`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** List invoices. `type` `nfe` or `nfce` lists `Nfe`; `all` lists `InvoiceSummary` of every type. */
-	list(params: InvoiceListParams & { type: "nfe" | "nfce" }): Promise<Result<Paginated<Nfe>>>;
-	list(params: InvoiceListParams & { type: "all" }): Promise<Result<Paginated<InvoiceSummary>>>;
-	list(params?: InvoiceListParams): Promise<Result<Paginated<Invoice>>>;
-	list(params: InvoiceListParams = {}): Promise<Result<Paginated<Invoice | Nfe | InvoiceSummary>>> {
+	list(
+		params: InvoiceListParams & { type: "nfe" | "nfce" },
+		options?: CallOptions,
+	): Promise<Result<Paginated<Nfe>>>;
+	list(
+		params: InvoiceListParams & { type: "all" },
+		options?: CallOptions,
+	): Promise<Result<Paginated<InvoiceSummary>>>;
+	list(params?: InvoiceListParams, options?: CallOptions): Promise<Result<Paginated<Invoice>>>;
+	list(
+		params: InvoiceListParams = {},
+		options: CallOptions = {},
+	): Promise<Result<Paginated<Invoice | Nfe | InvoiceSummary>>> {
 		return this.http.list<Invoice | Nfe | InvoiceSummary>(
 			"/invoices",
 			this.listQuery(params),
 			mapPlain,
+			options.workspaceId,
 		);
 	}
 
 	iterate(
 		params: InvoiceListParams & { type: "nfe" | "nfce" },
+		options?: CallOptions,
 	): AsyncGenerator<Nfe, void, undefined>;
 	iterate(
 		params: InvoiceListParams & { type: "all" },
+		options?: CallOptions,
 	): AsyncGenerator<InvoiceSummary, void, undefined>;
-	iterate(params?: InvoiceListParams): AsyncGenerator<Invoice, void, undefined>;
+	iterate(
+		params?: InvoiceListParams,
+		options?: CallOptions,
+	): AsyncGenerator<Invoice, void, undefined>;
 	iterate(
 		params: InvoiceListParams = {},
+		options: CallOptions = {},
 	): AsyncGenerator<Invoice | Nfe | InvoiceSummary, void, undefined> {
 		return this.http.iterate<Invoice | Nfe | InvoiceSummary>(
 			"/invoices",
 			this.listQuery(params),
 			mapPlain,
+			options.workspaceId,
 		);
 	}
 
@@ -169,50 +203,70 @@ export class InvoicesResource {
 	 * type. `404` when there is none; `409 EXTERNAL_ID_AMBIGUOUS` when more than one note has it
 	 * (then narrow with `list({ externalId, type })`).
 	 */
-	getByExternalId<T extends Invoice | Nfe = Invoice | Nfe>(externalId: string): Promise<Result<T>> {
+	getByExternalId<T extends Invoice | Nfe = Invoice | Nfe>(
+		externalId: string,
+		options: CallOptions = {},
+	): Promise<Result<T>> {
 		return this.http.request<T>({
 			method: "GET",
 			path: `/invoices/external/${encodeURIComponent(externalId)}`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	events(
 		id: string,
 		params: { limit?: number; cursor?: string } = {},
+		options: CallOptions = {},
 	): Promise<Result<Paginated<InvoiceEvent>>> {
 		return this.http.list<InvoiceEvent>(
 			`/invoices/${encodeURIComponent(id)}/events`,
 			{ limit: params.limit, cursor: params.cursor },
 			mapPlain,
+			options.workspaceId,
 		);
 	}
 
 	/** Timeline of an NF-e or NFC-e (`GET /invoices/{id}/events`): statuses, cancellation and CC-e. */
-	timeline(id: string): Promise<Result<NfeTimelineEntry[]>> {
+	timeline(id: string, options: CallOptions = {}): Promise<Result<NfeTimelineEntry[]>> {
 		return this.http.request<NfeTimelineEntry[]>({
 			method: "GET",
 			path: `/invoices/${encodeURIComponent(id)}/events`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** `layout: "a4"` prints a NFC-e on A4 instead of the 80 mm cupom; other types ignore it. */
-	pdf(id: string, options: { layout?: "80mm" | "a4" } = {}): Promise<Result<DownloadedFile>> {
+	pdf(
+		id: string,
+		options: CallOptions & { layout?: "80mm" | "a4" } = {},
+	): Promise<Result<DownloadedFile>> {
 		return this.http.requestRaw({
 			method: "GET",
 			path: `/invoices/${encodeURIComponent(id)}/pdf`,
 			query: { layout: options.layout },
+			workspaceId: options.workspaceId,
 		});
 	}
 
-	xml(id: string): Promise<Result<DownloadedFile>> {
-		return this.http.requestRaw({ method: "GET", path: `/invoices/${encodeURIComponent(id)}/xml` });
+	xml(id: string, options: CallOptions = {}): Promise<Result<DownloadedFile>> {
+		return this.http.requestRaw({
+			method: "GET",
+			path: `/invoices/${encodeURIComponent(id)}/xml`,
+			workspaceId: options.workspaceId,
+		});
 	}
 
-	downloadUrl(id: string, format: "pdf" | "xml"): Promise<Result<InvoiceDownloadUrl>> {
+	downloadUrl(
+		id: string,
+		format: "pdf" | "xml",
+		options: CallOptions = {},
+	): Promise<Result<InvoiceDownloadUrl>> {
 		return this.http.request<InvoiceDownloadUrl>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/download-url`,
 			body: { format },
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -226,6 +280,7 @@ export class InvoicesResource {
 					? { email: options.email, regenerateLink: options.regenerateLink }
 					: undefined,
 			idempotencyKey: options.idempotencyKey,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -243,15 +298,20 @@ export class InvoicesResource {
 			path: `/invoices/${encodeURIComponent(id)}/substitute`,
 			body: params,
 			idempotencyKey: options.idempotencyKey,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** Counts and daily activity of the key's environment (`GET /invoices/overview`). */
-	overview(params: { period?: "7d" | "30d" } = {}): Promise<Result<InvoiceOverview>> {
+	overview(
+		params: { period?: "7d" | "30d" } = {},
+		options: CallOptions = {},
+	): Promise<Result<InvoiceOverview>> {
 		return this.http.request<InvoiceOverview>({
 			method: "GET",
 			path: "/invoices/overview",
 			query: { period: params.period },
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -259,11 +319,15 @@ export class InvoicesResource {
 	 * Resolve invoices in `manual_review` (up to 100): `retry` sends the same DPS again, `discard`
 	 * rejects it once the portal confirms the DPS was never registered.
 	 */
-	review(params: InvoiceReviewParams): Promise<Result<InvoiceReviewResult>> {
+	review(
+		params: InvoiceReviewParams,
+		options: CallOptions = {},
+	): Promise<Result<InvoiceReviewResult>> {
 		return this.http.request<InvoiceReviewResult>({
 			method: "POST",
 			path: "/invoices/review",
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -274,16 +338,18 @@ export class InvoicesResource {
 	 * Call `get` later to see the outcome: `cancelled` when done, or back to `authorized` with
 	 * `lastErrorCode` when the cancellation was rejected.
 	 */
-	cancel(id: string, params: NfeCancelParams): Promise<Result<Nfe>>;
-	cancel(id: string, params: InvoiceCancelParams): Promise<Result<Invoice>>;
+	cancel(id: string, params: NfeCancelParams, options?: CallOptions): Promise<Result<Nfe>>;
+	cancel(id: string, params: InvoiceCancelParams, options?: CallOptions): Promise<Result<Invoice>>;
 	cancel(
 		id: string,
 		params: InvoiceCancelParams | NfeCancelParams,
+		options: CallOptions = {},
 	): Promise<Result<Invoice | Nfe>> {
 		return this.http.request<Invoice | Nfe>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/cancel`,
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -294,22 +360,28 @@ export class InvoicesResource {
 	 */
 	validate(
 		params: NfeValidateParams,
-		options: { includeXml?: boolean } = {},
+		options: CallOptions & { includeXml?: boolean } = {},
 	): Promise<Result<NfeValidation>> {
 		return this.http.request<NfeValidation>({
 			method: "POST",
 			path: "/invoices/validate",
 			query: { includeXml: options.includeXml ? "true" : undefined },
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** Send a correction letter (CC-e) of an authorized NF-e (`POST /invoices/{id}/corrections`). */
-	correct(id: string, params: NfeCorrectionParams): Promise<Result<NfeEvent>> {
+	correct(
+		id: string,
+		params: NfeCorrectionParams,
+		options: CallOptions = {},
+	): Promise<Result<NfeEvent>> {
 		return this.http.request<NfeEvent>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/corrections`,
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -324,22 +396,25 @@ export class InvoicesResource {
 			path: `/invoices/${encodeURIComponent(id)}`,
 			body: params,
 			idempotencyKey: options.idempotencyKey,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** Give up a rejected NF-e (`POST /invoices/{id}/discard`); its number then needs an inutilization. */
-	discard(id: string): Promise<Result<Nfe>> {
+	discard(id: string, options: CallOptions = {}): Promise<Result<Nfe>> {
 		return this.http.request<Nfe>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/discard`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** Ask the SEFAZ about the note by its access key (`POST /invoices/{id}/sync`). */
-	sync(id: string): Promise<Result<Nfe>> {
+	sync(id: string, options: CallOptions = {}): Promise<Result<Nfe>> {
 		return this.http.request<Nfe>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/sync`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -353,11 +428,13 @@ export class InvoicesResource {
 			path: "/invoices/inutilizations",
 			body: params,
 			idempotencyKey: options.idempotencyKey,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	listInutilizations(
 		params: NfeInutilizationListParams,
+		options: CallOptions = {},
 	): Promise<Result<Paginated<NfeInutilization>>> {
 		return this.http.list<NfeInutilization>(
 			"/invoices/inutilizations",
@@ -369,15 +446,20 @@ export class InvoicesResource {
 				cursor: params.cursor,
 			},
 			mapPlain,
+			options.workspaceId,
 		);
 	}
 
 	/** Numbering gaps per company and series (`GET /invoices/number-gaps`). */
-	numberGaps(params: NfeNumberGapsParams): Promise<Result<NfeNumberGap[]>> {
+	numberGaps(
+		params: NfeNumberGapsParams,
+		options: CallOptions = {},
+	): Promise<Result<NfeNumberGap[]>> {
 		return this.http.request<NfeNumberGap[]>({
 			method: "GET",
 			path: "/invoices/number-gaps",
 			query: { type: params.type, companyId: params.companyId },
+			workspaceId: options.workspaceId,
 		});
 	}
 

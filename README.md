@@ -9,7 +9,7 @@
 - **A CLI** (`corvo`) for the same operations.
 - **Small footprint.** The SDK uses the built-in `fetch`, `FormData`, `Blob` and `node:crypto`. The only dependency is `commander`, used by the CLI.
 
-Full API reference: <https://corvo.tech/en/docs>. The machine-readable contract (OpenAPI 3.0, version 0.6.0, 123 operations) is at <https://corvo.tech/openapi.json>; a copy lives in [`spec/openapi.json`](spec/openapi.json).
+Full API reference: <https://corvo.tech/en/docs>. The machine-readable contract (OpenAPI 3.0, version 0.7.0, 128 operations) is at <https://corvo.tech/openapi.json>; a copy lives in [`spec/openapi.json`](spec/openapi.json).
 
 ## Install
 
@@ -266,6 +266,41 @@ for (const item of batch?.results ?? []) {
 
 The route allows 10 batches per minute per tenant (`429` with `Retry-After`).
 
+### Workspaces: one for each of your clients
+
+A workspace keeps the data of one company or client of your system apart, and uses your plan. It needs an **active paid plan** (with a test key too) and a `full_access` key. No new API key is created: you keep yours and say which workspace each call is about.
+
+```ts
+// 1. Create the workspace of a client and store its id with that client in your system.
+const { data: workspace, error } = await corvo.workspaces.create({
+  name: "Padaria Exemplo",
+  externalId: "cliente-42", // your reference: the same one again returns the same workspace
+  monthlyLimit: 100, // optional
+});
+if (error) throw error; // e.g. 403 ERROR_WORKSPACE_PLAN_REQUIRED
+await db.clients.update("cliente-42", { corvoWorkspaceId: workspace.id });
+
+// 2. Issue an invoice in it. The company must be registered in that same workspace.
+const client = corvo.withWorkspace(workspace.id); // same key and settings; `corvo` is not changed
+await client.companies.create(companyData);
+await client.invoices.create(invoiceData, { idempotencyKey: "pedido-42" });
+
+// ...or per call, which overrides the client's workspace:
+await corvo.invoices.list({ limit: 10 }, { workspaceId: workspace.id });
+
+// 3. Read what was used in the billing period.
+const { data: usage } = await corvo.workspaces.usage();
+for (const row of usage?.workspaces ?? []) console.log(row.name, row.used, row.remaining);
+
+await corvo.workspaces.update(workspace.id, { monthlyLimit: null }); // null removes the limit
+```
+
+- `new Corvo({ workspaceId })` sets a default for every call. Without a workspace, requests use the workspace of the key.
+- `workspaces.*`, `plans.*` and `health.*` never send it.
+- Something that belongs to another workspace answers `404`, and so does a `workspaceId` that does not use your plan (`ERROR_WORKSPACE_NOT_FOUND`).
+- In `update`, leaving `monthlyLimit` out keeps the limit; `null` removes it.
+- Webhook events carry `workspaceId` (type `WebhookEventPayload`); your webhooks also receive the events of the workspaces that use your plan.
+
 ### Walk every page
 
 ```ts
@@ -338,7 +373,7 @@ app.post("/webhooks", express.raw({ type: "application/json" }), (req, res) => {
 
 ## Resources
 
-Every one of the 123 operations of the contract has a method (`test/contract/coverage.test.ts` checks it).
+Every one of the 128 operations of the contract has a method (`test/contract/coverage.test.ts` checks it).
 
 | Resource | Methods |
 | --- | --- |
@@ -352,6 +387,7 @@ Every one of the 123 operations of the contract has a method (`test/contract/cov
 | `corvo.companies.nfeSettings` | `get`, `update` |
 | `corvo.companies.meiLimit` | `get`, `setManualRevenue` |
 | `corvo.companies.nfeMarketplaces` | `list`, `save`, `remove` |
+| `corvo.workspaces` | `create`, `list`, `iterate`, `get`, `update`, `usage` |
 | `corvo.certificates` | `upload`, `list`, `remove`, `listOffice`, `iterateOffice`, `uploadOffice`, `replaceOffice`, `removeOffice` |
 | `corvo.settings` | `get`, `update` |
 | `corvo.invoices` | `create`, `createBatch`, `calculate`, `validate`, `list`, `iterate`, `get`, `getByExternalId`, `events`, `timeline`, `pdf`, `xml`, `downloadUrl`, `sendEmail`, `cancel`, `substitute`, `overview`, `review`, `correct`, `resubmit`, `discard`, `sync`, `createInutilization`, `listInutilizations`, `numberGaps` |
@@ -444,6 +480,7 @@ API keys are created in your own dashboard. `corvo_test_` and `corvo_live_` keys
 - **Timeout.** 30 seconds by default (`timeoutMs`).
 - **Idempotency.** `invoices.create` and `invoices.sendEmail` accept `{ idempotencyKey }`, sent as the `Idempotency-Key` header.
 - **Environments.** The key decides the environment (`test` or `live`).
+- **Workspaces.** `workspaceId` sends `Corvo-Workspace`; without it the workspace of the key is used. See [Workspaces](#workspaces-one-for-each-of-your-clients).
 
 ## Development
 

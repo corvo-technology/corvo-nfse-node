@@ -1,6 +1,6 @@
 import type { Result } from "../error";
 import { type HttpTransport, type Query, mapPlain } from "../transport";
-import type { Paginated } from "../types/common";
+import type { CallOptions, Paginated } from "../types/common";
 import type {
 	Company,
 	CompanyBatchParams,
@@ -53,8 +53,13 @@ export class CompaniesResource {
 		this.serviceTaxProfiles = new ServiceTaxProfilesResource(http);
 	}
 
-	create(params: CompanyCreateParams): Promise<Result<Company>> {
-		return this.http.request<Company>({ method: "POST", path: "/companies", body: params });
+	create(params: CompanyCreateParams, options: CallOptions = {}): Promise<Result<Company>> {
+		return this.http.request<Company>({
+			method: "POST",
+			path: "/companies",
+			body: params,
+			workspaceId: options.workspaceId,
+		});
 	}
 
 	/**
@@ -62,41 +67,63 @@ export class CompaniesResource {
 	 * is answered on its own, in order: check `results[].status`. The CNPJ lookups take a while, so
 	 * consider a larger `timeoutMs` for big batches.
 	 */
-	createBatch(params: CompanyBatchParams): Promise<Result<CompanyBatchResult>> {
+	createBatch(
+		params: CompanyBatchParams,
+		options: CallOptions = {},
+	): Promise<Result<CompanyBatchResult>> {
 		return this.http.request<CompanyBatchResult>({
 			method: "POST",
 			path: "/companies/batch",
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
-	list(params: CompanyListParams = {}): Promise<Result<Paginated<Company>>> {
-		return this.http.list<Company>("/companies", listQuery(params), mapPlain);
+	list(
+		params: CompanyListParams = {},
+		options: CallOptions = {},
+	): Promise<Result<Paginated<Company>>> {
+		return this.http.list<Company>("/companies", listQuery(params), mapPlain, options.workspaceId);
 	}
 
-	iterate(params: CompanyListParams = {}): AsyncGenerator<Company, void, undefined> {
-		return this.http.iterate<Company>("/companies", listQuery(params), mapPlain);
+	iterate(
+		params: CompanyListParams = {},
+		options: CallOptions = {},
+	): AsyncGenerator<Company, void, undefined> {
+		return this.http.iterate<Company>(
+			"/companies",
+			listQuery(params),
+			mapPlain,
+			options.workspaceId,
+		);
 	}
 
-	get(id: string): Promise<Result<Company>> {
+	get(id: string, options: CallOptions = {}): Promise<Result<Company>> {
 		return this.http.request<Company>({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(id)}`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
-	update(id: string, params: CompanyUpdateParams): Promise<Result<Company>> {
+	update(
+		id: string,
+		params: CompanyUpdateParams,
+		options: CallOptions = {},
+	): Promise<Result<Company>> {
 		return this.http.request<Company>({
 			method: "PATCH",
 			path: `/companies/${encodeURIComponent(id)}`,
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
-	remove(id: string): Promise<Result<Record<string, unknown> | null>> {
+	remove(id: string, options: CallOptions = {}): Promise<Result<Record<string, unknown> | null>> {
 		return this.http.request<Record<string, unknown> | null>({
 			method: "DELETE",
 			path: `/companies/${encodeURIComponent(id)}`,
+			workspaceId: options.workspaceId,
 		});
 	}
 }
