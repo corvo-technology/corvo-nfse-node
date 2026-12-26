@@ -7,7 +7,10 @@ function searchQuery(params: CustomerSearchParams): Query {
 	return { search: params.search, limit: params.limit, cursor: params.cursor };
 }
 
-/** Customers saved from accepted invoices (`/customers`). `taxId` is the CPF or CNPJ, digits only. */
+/**
+ * Customers saved from accepted invoices (`/customers`). The `taxId` argument is the CPF or CNPJ
+ * without punctuation, or the customer `id` (the only key of a customer abroad).
+ */
 export class CustomersResource {
 	constructor(private readonly http: HttpTransport) {}
 

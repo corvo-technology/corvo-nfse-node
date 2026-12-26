@@ -50,6 +50,8 @@ export interface InvoiceIdempotencyOptions {
 export interface InvoiceEmailOptions extends InvoiceIdempotencyOptions {
 	/** Send to this address instead of the customer's. */
 	email?: string;
+	/** Replace the download link: the link of the e-mails already sent stops working. */
+	regenerateLink?: boolean;
 }
 
 export class InvoicesResource {
@@ -193,8 +195,13 @@ export class InvoicesResource {
 		});
 	}
 
-	pdf(id: string): Promise<Result<DownloadedFile>> {
-		return this.http.requestRaw({ method: "GET", path: `/invoices/${encodeURIComponent(id)}/pdf` });
+	/** `layout: "a4"` prints a NFC-e on A4 instead of the 80 mm cupom; other types ignore it. */
+	pdf(id: string, options: { layout?: "80mm" | "a4" } = {}): Promise<Result<DownloadedFile>> {
+		return this.http.requestRaw({
+			method: "GET",
+			path: `/invoices/${encodeURIComponent(id)}/pdf`,
+			query: { layout: options.layout },
+		});
 	}
 
 	xml(id: string): Promise<Result<DownloadedFile>> {
@@ -214,7 +221,10 @@ export class InvoicesResource {
 		return this.http.request<InvoiceEmailResult>({
 			method: "POST",
 			path: `/invoices/${encodeURIComponent(id)}/email`,
-			body: options.email !== undefined ? { email: options.email } : undefined,
+			body:
+				options.email !== undefined || options.regenerateLink !== undefined
+					? { email: options.email, regenerateLink: options.regenerateLink }
+					: undefined,
 			idempotencyKey: options.idempotencyKey,
 		});
 	}

@@ -9,7 +9,7 @@
 - **A CLI** (`corvo`) for the same operations.
 - **Small footprint.** The SDK uses the built-in `fetch`, `FormData`, `Blob` and `node:crypto`. The only dependency is `commander`, used by the CLI.
 
-Full API reference: <https://corvo.tech/en/docs>. The machine-readable contract (OpenAPI 3.0, version 0.3.0, 94 operations) is at <https://corvo.tech/openapi.json>; a copy lives in [`spec/openapi.json`](spec/openapi.json).
+Full API reference: <https://corvo.tech/en/docs>. The machine-readable contract (OpenAPI 3.0, version 0.6.0, 123 operations) is at <https://corvo.tech/openapi.json>; a copy lives in [`spec/openapi.json`](spec/openapi.json).
 
 ## Install
 
@@ -168,6 +168,66 @@ await corvo.companies.serviceFavorites.create(company.id, {
 });
 ```
 
+### Office mode (accountant's office)
+
+One certificate of the office issues for many companies, each of which grants it a power of attorney. It is off by default: the installation has to offer it and the workspace turns it on.
+
+```ts
+const { data: settings } = await corvo.settings.get(); // proxyModeAvailable, proxyMode
+await corvo.settings.update({ proxyMode: true, defaultDpsSeries: "2" });
+
+const { data: office } = await corvo.certificates.uploadOffice({
+  file: readFileSync("escritorio.pfx"),
+  password: process.env.CERT_PASSWORD!,
+});
+
+// Up to 100 CNPJs per call; every row is answered on its own.
+const { data: batch } = await corvo.companies.createBatch({
+  certificateId: office?.id,
+  items: [{ cnpj: "11222333000181" }, { cnpj: "11444777000161", regime: "Simples Nacional", aliquota: "6.00" }],
+});
+for (const row of batch?.results ?? []) {
+  if (row.status === "error") console.log(row.cnpj, row.code, row.message);
+}
+
+// Companies whose power of attorney has a problem
+await corvo.companies.list({ proxyStatus: "problem" });
+```
+
+The batch looks up each CNPJ, so a full batch can take longer than the default 30 s: raise `timeoutMs` for it. At renewal, `certificates.replaceOffice(id, { file, password })` moves every company to the new certificate.
+
+### MEI yearly limit
+
+```ts
+const { data: limit } = await corvo.companies.meiLimit.get(company.id, { year: 2026 });
+console.log(limit?.status, limit?.percentUsed, limit?.remaining); // applicable: false when not MEI
+await corvo.companies.meiLimit.setManualRevenue(company.id, { year: 2026, amount: 12000 }); // billed outside Corvo
+```
+
+A note that would pass the limit is still issued and carries `warnings` (`MEI_LIMIT_EXCEEDED` or `MEI_LIMIT_TOLERANCE_EXCEEDED`).
+
+### NF-e sold through a marketplace
+
+```ts
+await corvo.companies.nfeMarketplaces.save(company.id, { name: "Loja Exemplo", cnpj: "11222333000181", storeId: "loja-1" });
+const { data: marketplaces } = await corvo.companies.nfeMarketplaces.list(company.id);
+
+// `nfe` as in "NF-e and NFC-e" above; with an intermediary, indPres defaults to 2 (internet)
+await corvo.invoices.create({ ...nfe, indPres: 2, intermediary: { cnpj: "11222333000181", id: "loja-1" } });
+```
+
+### Customers abroad
+
+A customer abroad has `taxId: null` and a `foreign` object: read, correct or forget them by `id`.
+
+```ts
+const { data: found } = await corvo.customers.search({ search: "acme" });
+const abroad = found?.data.find((customer) => customer.taxId === null);
+if (abroad) await corvo.customers.get(abroad.id);
+```
+
+To invoice one, send `customer.foreign` together with `service.foreignTrade` (required, type `InvoiceForeignTrade`).
+
 ### Substitute an invoice and send the monthly package to the accountant
 
 ```ts
@@ -278,19 +338,22 @@ app.post("/webhooks", express.raw({ type: "application/json" }), (req, res) => {
 
 ## Resources
 
-Every one of the 94 operations of the contract has a method (`test/contract/coverage.test.ts` checks it).
+Every one of the 123 operations of the contract has a method (`test/contract/coverage.test.ts` checks it).
 
 | Resource | Methods |
 | --- | --- |
-| `corvo.companies` | `create`, `list`, `iterate`, `get`, `update`, `remove` |
+| `corvo.companies` | `create`, `createBatch`, `list`, `iterate`, `get`, `update`, `remove` |
 | `corvo.companies.accountantPackage` | `get`, `update`, `send`, `listSends` |
 | `corvo.companies.invoicePackage` | `summary`, `download` (ZIP) |
-| `corvo.companies.dpsSequence` | `get`, `set` |
+| `corvo.companies.dpsSequence` | `get`, `set`, `check`, `confirm` |
 | `corvo.companies.fiscalProfiles` | `list`, `upsert`, `approve` |
 | `corvo.companies.serviceTaxProfiles` | `list`, `create`, `update`, `remove`, `approve` |
 | `corvo.companies.serviceFavorites` | `list`, `create`, `remove` |
 | `corvo.companies.nfeSettings` | `get`, `update` |
-| `corvo.certificates` | `upload`, `list`, `remove` |
+| `corvo.companies.meiLimit` | `get`, `setManualRevenue` |
+| `corvo.companies.nfeMarketplaces` | `list`, `save`, `remove` |
+| `corvo.certificates` | `upload`, `list`, `remove`, `listOffice`, `iterateOffice`, `uploadOffice`, `replaceOffice`, `removeOffice` |
+| `corvo.settings` | `get`, `update` |
 | `corvo.invoices` | `create`, `createBatch`, `calculate`, `validate`, `list`, `iterate`, `get`, `getByExternalId`, `events`, `timeline`, `pdf`, `xml`, `downloadUrl`, `sendEmail`, `cancel`, `substitute`, `overview`, `review`, `correct`, `resubmit`, `discard`, `sync`, `createInutilization`, `listInutilizations`, `numberGaps` |
 | `corvo.customers` | `search`, `iterate`, `get`, `update`, `remove` |
 | `corvo.cnpj` | `lookup` |

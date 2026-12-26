@@ -16,10 +16,12 @@ import type {
 	NfeAccepted as NfeAcceptedSchema,
 	NfeAddress,
 	NfeEvent as NfeEventSchema,
+	NfeIntermediary as NfeIntermediarySchema,
 	NfeInutilization as NfeInutilizationSchema,
 	NfeInvoiceRequest,
 	NfeItem,
 	NfeItemTax,
+	NfeMarketplace as NfeMarketplaceSchema,
 	NfeNumberGap as NfeNumberGapSchema,
 	NfePayment,
 	NfeReadiness,
@@ -31,6 +33,7 @@ import type {
 	ProductCalculateRequest,
 	ProductCalculation as ProductCalculationSchema,
 	ResolveOperation,
+	SaveNfeMarketplace,
 	UpdateCompanyNfeSettings,
 } from "./openapi";
 
@@ -118,3 +121,8 @@ export type IntegrationOperationDetail = IntegrationOperationDetailSchema;
 export type IntegrationOperationResolved = IntegrationOperationResolvedSchema;
 export type IntegrationOperationIgnoreParams = IgnoreOperation;
 export type IntegrationOperationResolveParams = ResolveOperation;
+
+/** Marketplace of a sale made on a third-party platform (`intermediary` of the NF-e). */
+export type NfeIntermediaryInput = NfeIntermediarySchema;
+export type NfeMarketplace = NfeMarketplaceSchema;
+export type NfeMarketplaceSaveParams = SaveNfeMarketplace;

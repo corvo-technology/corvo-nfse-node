@@ -76,6 +76,13 @@ export interface WebhookListParams {
 export interface WebhookDeliveryListParams {
 	hours?: number;
 	environment?: "test" | "live";
+	/** Only deliveries about this invoice (`invoice_id`). */
+	invoiceId?: string;
+	/** Only deliveries about this NF-e (`document_id`). */
+	documentId?: string;
+	/** Only this event (`event_type`). */
+	eventType?: WebhookEvent | (string & {});
+	status?: WebhookDeliverySchema["status"];
 	limit?: number;
 	cursor?: string;
 }

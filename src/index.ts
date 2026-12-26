@@ -21,6 +21,12 @@ export type {
 	AccountantSettingsUpdateResult,
 	AccountantUpdateParams,
 	Company,
+	CompanyBatchItem,
+	CompanyBatchParams,
+	CompanyBatchResult,
+	CompanyProxyStatus,
+	MeiLimit,
+	MeiManualRevenueParams,
 	CompanyAddressInput,
 	CompanyCreateParams,
 	CompanyUpdateParams,
@@ -61,6 +67,9 @@ export type {
 	NfeInutilization,
 	NfeInutilizationListParams,
 	NfeInutilizeParams,
+	NfeIntermediaryInput,
+	NfeMarketplace,
+	NfeMarketplaceSaveParams,
 	NfeItemInput,
 	NfeItemTaxInput,
 	NfeNumberGap,
@@ -77,10 +86,17 @@ export type {
 	ProductCalculateParams,
 	ProductCalculation,
 } from "./types/nfe";
-export type { Certificate, CertificateUploadParams } from "./types/certificate";
+export type {
+	Certificate,
+	CertificateUploadParams,
+	ProxyCertificate,
+	ReplacedProxyCertificate,
+} from "./types/certificate";
+export type { WorkspaceSettings, WorkspaceSettingsUpdateParams } from "./types/settings";
 export type {
 	CnpjProfile,
 	Customer,
+	CustomerForeignData,
 	CustomerSearchParams,
 	CustomerUpdateParams,
 } from "./types/customer";
@@ -105,6 +121,7 @@ export {
 	type InvoiceEmailResult,
 	type InvoiceEvent,
 	type InvoiceForeignCustomer,
+	type InvoiceForeignTrade,
 	type InvoiceImmediateCreateParams,
 	type InvoiceListParams,
 	type InvoiceOptionsInput,

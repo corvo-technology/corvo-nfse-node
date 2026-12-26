@@ -30,6 +30,7 @@ interface SpecOperation {
 	path: string;
 	status: number;
 	requiredQuery: string[];
+	query: string[];
 }
 
 const operations: SpecOperation[] = [];
@@ -47,6 +48,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
 			method: method.toUpperCase(),
 			path,
 			status: Number(ok),
+			query: params.filter((p) => p?.in === "query").map((p) => p?.name ?? ""),
 			requiredQuery: params
 				.filter((p) => p?.in === "query" && p.required)
 				.map((p) => p?.name ?? ""),
@@ -71,17 +73,58 @@ type Call = (c: Corvo) => unknown;
  * when the API gains one, `spec/openapi.json` is refreshed and this test fails until it is mapped.
  */
 const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, string> }> = {
+	certificates_listOffice: { call: (c) => c.certificates.listOffice({ limit: 2, cursor: "c" }) },
+	certificates_uploadOffice: {
+		call: (c) => c.certificates.uploadOffice({ file, password: "x" }),
+	},
+	certificates_replaceOffice: {
+		call: (c) => c.certificates.replaceOffice(P, { file, password: "x" }),
+		params: { id: P },
+	},
+	certificates_removeOffice: { call: (c) => c.certificates.removeOffice(P), params: { id: P } },
+	companies_createBatch: {
+		call: (c) => c.companies.createBatch({ items: [{ cnpj: "11222333000181" }] }),
+	},
+	meiLimit_get: { call: (c) => c.companies.meiLimit.get(P, { year: 2026 }), params: { id: P } },
+	meiLimit_setManualRevenue: {
+		call: (c) => c.companies.meiLimit.setManualRevenue(P, { year: 2026, amount: 1000 }),
+		params: { id: P },
+	},
+	nfeMarketplaces_list: {
+		call: (c) => c.companies.nfeMarketplaces.list(P),
+		params: { companyId: P },
+	},
+	nfeMarketplaces_save: {
+		call: (c) =>
+			c.companies.nfeMarketplaces.save(P, {
+				name: "Loja Exemplo",
+				cnpj: "11222333000181",
+				storeId: "loja-1",
+			}),
+		params: { companyId: P },
+	},
+	nfeMarketplaces_delete: {
+		call: (c) => c.companies.nfeMarketplaces.remove(P, "mkt-1"),
+		params: { companyId: P, marketplaceId: "mkt-1" },
+	},
+	settings_get: { call: (c) => c.settings.get() },
+	settings_update: { call: (c) => c.settings.update({ proxyMode: true }) },
 	dpsSequence_check: { call: (c) => c.companies.dpsSequence.check(P), params: { id: P } },
 	dpsSequence_confirm: {
 		call: (c) => c.companies.dpsSequence.confirm(P, { lastNumber: 10 }),
 		params: { id: P },
 	},
-	companies_getNfeSettings: { call: (c) => c.companies.nfeSettings.get(P), params: { id: P } },
+	companies_getNfeSettings: {
+		call: (c) => c.companies.nfeSettings.get(P, { check: "sefaz" }),
+		params: { id: P },
+	},
 	companies_updateNfeSettings: {
 		call: (c) => c.companies.nfeSettings.update(P, { defaultCsosn: "102" }),
 		params: { id: P },
 	},
-	integrationOperations_listPending: { call: (c) => c.integrations.operations.list() },
+	integrationOperations_listPending: {
+		call: (c) => c.integrations.operations.list({ environment: "test", limit: 2 }),
+	},
 	integrationOperations_get: {
 		call: (c) => c.integrations.operations.get(P),
 		params: { id: P },
@@ -109,7 +152,14 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 		params: { externalId: "pedido-1" },
 	},
 	invoices_listInutilizations: {
-		call: (c) => c.invoices.listInutilizations({ type: "nfe" }),
+		call: (c) =>
+			c.invoices.listInutilizations({
+				type: "nfe",
+				companyId: P,
+				status: "homologada",
+				limit: 2,
+				cursor: "c",
+			}),
 	},
 	invoices_createInutilization: {
 		call: (c) =>
@@ -122,8 +172,8 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 				justification: "Numeracao pulada por falha do sistema",
 			}),
 	},
-	invoices_numberGaps: { call: (c) => c.invoices.numberGaps({ type: "nfe" }) },
-	invoices_validate: { call: (c) => c.invoices.validate(nfeBody) },
+	invoices_numberGaps: { call: (c) => c.invoices.numberGaps({ type: "nfe", companyId: P }) },
+	invoices_validate: { call: (c) => c.invoices.validate(nfeBody, { includeXml: true }) },
 	accountantPackage_get: {
 		call: (c) => c.companies.accountantPackage.get(P),
 		params: { companyId: P },
@@ -142,7 +192,10 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 	},
 	billing_getPlan: { call: (c) => c.billing.plan() },
 	billing_getUsage: { call: (c) => c.billing.usage() },
-	certificates_list: { call: (c) => c.certificates.list(P), params: { companyId: P } },
+	certificates_list: {
+		call: (c) => c.certificates.list(P, { limit: 2, cursor: "c" }),
+		params: { companyId: P },
+	},
 	certificates_revoke: {
 		call: (c) => c.certificates.remove(P, "cert-1"),
 		params: { companyId: P, certId: "cert-1" },
@@ -163,18 +216,20 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 	},
 	companies_delete: { call: (c) => c.companies.remove(P), params: { id: P } },
 	companies_get: { call: (c) => c.companies.get(P), params: { id: P } },
-	companies_list: { call: (c) => c.companies.list() },
+	companies_list: {
+		call: (c) => c.companies.list({ limit: 2, cursor: "c", proxyStatus: "ok" }),
+	},
 	companies_update: { call: (c) => c.companies.update(P, { tradeName: "B" }), params: { id: P } },
 	credits_getBalance: { call: (c) => c.credits.balance() },
-	credits_listHistory: { call: (c) => c.credits.history() },
-	credits_listPlans: { call: (c) => c.credits.plans() },
+	credits_listHistory: { call: (c) => c.credits.history({ limit: 2, cursor: "c" }) },
+	credits_listPlans: { call: (c) => c.credits.plans({ limit: 2, cursor: "c" }) },
 	credits_previewPurchase: { call: (c) => c.credits.previewPurchase(10) },
 	customers_delete: {
 		call: (c) => c.customers.remove("12345678909"),
 		params: { taxId: "12345678909" },
 	},
 	customers_get: { call: (c) => c.customers.get("12345678909"), params: { taxId: "12345678909" } },
-	customers_search: { call: (c) => c.customers.search({ search: "ana" }) },
+	customers_search: { call: (c) => c.customers.search({ search: "ana", limit: 2, cursor: "c" }) },
 	customers_update: {
 		call: (c) => c.customers.update("12345678909", { name: "Ana" }),
 		params: { taxId: "12345678909" },
@@ -200,8 +255,11 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 	imports_downloadTemplate: { call: (c) => c.imports.downloadTemplate() },
 	imports_emit: { call: (c) => c.imports.emit(P, { sendEmail: true }), params: { id: P } },
 	imports_get: { call: (c) => c.imports.get(P), params: { id: P } },
-	imports_list: { call: (c) => c.imports.list() },
-	imports_listRows: { call: (c) => c.imports.listRows(P), params: { id: P } },
+	imports_list: { call: (c) => c.imports.list({ limit: 2 }) },
+	imports_listRows: {
+		call: (c) => c.imports.listRows(P, { status: "valid", limit: 2, cursor: "c" }),
+		params: { id: P },
+	},
 	imports_start: { call: (c) => c.imports.start({ file, fileName: "x.csv" }) },
 	imports_updateRow: {
 		call: (c) => c.imports.updateRow(P, 3, { item: { amount: 1 } }),
@@ -226,11 +284,11 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 	integrationConnections_get: { call: (c) => c.integrations.connections.get(P), params: { id: P } },
 	integrationConnections_list: { call: (c) => c.integrations.connections.list() },
 	integrationConnections_listEvents: {
-		call: (c) => c.integrations.connections.listEvents(P),
+		call: (c) => c.integrations.connections.listEvents(P, { limit: 2 }),
 		params: { id: P },
 	},
 	integrationConnections_listOperations: {
-		call: (c) => c.integrations.connections.listOperations(P),
+		call: (c) => c.integrations.connections.listOperations(P, { limit: 2 }),
 		params: { id: P },
 	},
 	integrationConnections_listRules: {
@@ -263,7 +321,7 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 	},
 	integrations_listProviders: { call: (c) => c.integrations.listProviders() },
 	invoicePackage_download: {
-		call: (c) => c.companies.invoicePackage.download(P, { month: "2026-10" }),
+		call: (c) => c.companies.invoicePackage.download(P, { month: "2026-10", include: ["xml"] }),
 		params: { companyId: P },
 	},
 	invoicePackage_summary: {
@@ -291,11 +349,28 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 		call: (c) => c.invoices.downloadUrl(P, "pdf"),
 		params: { id: P },
 	},
-	invoices_downloadPdf: { call: (c) => c.invoices.pdf(P), params: { id: P } },
+	invoices_downloadPdf: { call: (c) => c.invoices.pdf(P, { layout: "a4" }), params: { id: P } },
 	invoices_downloadXml: { call: (c) => c.invoices.xml(P), params: { id: P } },
 	invoices_get: { call: (c) => c.invoices.get(P), params: { id: P } },
-	invoices_list: { call: (c) => c.invoices.list({ customerTaxId: "12345678909" }) },
-	invoices_listEvents: { call: (c) => c.invoices.events(P), params: { id: P } },
+	invoices_list: {
+		call: (c) =>
+			c.invoices.list({
+				type: "all",
+				origin: "api",
+				companyId: P,
+				status: "authorized",
+				from: "2026-10-01",
+				to: "2026-10-31",
+				externalId: "pedido-1",
+				customerTaxId: "12345678909",
+				limit: 2,
+				cursor: "c",
+			}),
+	},
+	invoices_listEvents: {
+		call: (c) => c.invoices.events(P, { limit: 2, cursor: "c" }),
+		params: { id: P },
+	},
 	invoices_overview: { call: (c) => c.invoices.overview({ period: "30d" }) },
 	invoices_review: { call: (c) => c.invoices.review({ action: "retry", invoiceIds: [P] }) },
 	invoices_sendEmail: {
@@ -308,8 +383,14 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 	},
 	schedules_cancel: { call: (c) => c.schedules.cancel(P), params: { id: P } },
 	schedules_get: { call: (c) => c.schedules.get(P), params: { id: P } },
-	schedules_list: { call: (c) => c.schedules.list() },
-	schedules_listRuns: { call: (c) => c.schedules.listRuns(P), params: { id: P } },
+	schedules_list: {
+		call: (c) =>
+			c.schedules.list({ status: "active", companyId: P, type: "nfe", limit: 2, cursor: "c" }),
+	},
+	schedules_listRuns: {
+		call: (c) => c.schedules.listRuns(P, { type: "nfe", limit: 2, cursor: "c" }),
+		params: { id: P },
+	},
 	schedules_pause: { call: (c) => c.schedules.pause(P), params: { id: P } },
 	schedules_resume: { call: (c) => c.schedules.resume(P), params: { id: P } },
 	schedules_update: {
@@ -330,7 +411,7 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 		params: { companyId: P, favoriteId: "fav-1" },
 	},
 	serviceFavorites_list: {
-		call: (c) => c.companies.serviceFavorites.list(P),
+		call: (c) => c.companies.serviceFavorites.list(P, { kind: "product" }),
 		params: { companyId: P },
 	},
 	serviceTaxProfiles_approve: {
@@ -350,8 +431,8 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 		call: (c) => c.companies.serviceTaxProfiles.remove(P, "svc-1"),
 		params: { id: P, serviceId: "svc-1" },
 	},
-	plans_get: { call: (c) => c.plans.get("solo"), params: { slug: "solo" } },
-	plans_list: { call: (c) => c.plans.list() },
+	plans_get: { call: (c) => c.plans.get("solo", { cycle: "annual" }), params: { slug: "solo" } },
+	plans_list: { call: (c) => c.plans.list({ limit: 2, cursor: "c", cycle: "annual" }) },
 	serviceTaxProfiles_list: {
 		call: (c) => c.companies.serviceTaxProfiles.list(P, { date: "2026-10-01" }),
 		params: { id: P },
@@ -360,21 +441,35 @@ const IMPLEMENTATIONS: Record<string, { call: Call; params?: Record<string, stri
 		call: (c) => c.companies.serviceTaxProfiles.update(P, "svc-1", { name: "N2" }),
 		params: { id: P, serviceId: "svc-1" },
 	},
-	webhookDeliveries_list: { call: (c) => c.webhooks.deliveries.list() },
+	webhookDeliveries_list: {
+		call: (c) =>
+			c.webhooks.deliveries.list({
+				hours: 24,
+				environment: "test",
+				invoiceId: P,
+				documentId: P,
+				eventType: "nfse.invoice.authorized",
+				status: "failed",
+				limit: 2,
+				cursor: "c",
+			}),
+	},
 	webhookDeliveries_retry: { call: (c) => c.webhooks.deliveries.retry(P), params: { id: P } },
-	webhookDeliveries_stats: { call: (c) => c.webhooks.deliveries.stats() },
+	webhookDeliveries_stats: {
+		call: (c) => c.webhooks.deliveries.stats({ hours: 24, environment: "test" }),
+	},
 	webhooks_create: {
 		call: (c) => c.webhooks.create({ url: "https://x.com/h", events: ["nfse.invoice.authorized"] }),
 	},
 	webhooks_delete: { call: (c) => c.webhooks.remove(P), params: { id: P } },
-	webhooks_list: { call: (c) => c.webhooks.list() },
+	webhooks_list: { call: (c) => c.webhooks.list({ limit: 2, cursor: "c" }) },
 	webhooks_test: { call: (c) => c.webhooks.test(P), params: { id: P } },
 };
 
 describe("contract coverage", () => {
-	it("targets the contract 0.4.0 with 111 operations", () => {
-		expect(spec.info.version).toBe("0.4.0");
-		expect(operations).toHaveLength(111);
+	it("targets the contract 0.6.0 with 123 operations", () => {
+		expect(spec.info.version).toBe("0.6.0");
+		expect(operations).toHaveLength(123);
 	});
 
 	it("maps every operationId of the contract, and nothing else", () => {
@@ -383,7 +478,7 @@ describe("contract coverage", () => {
 	});
 
 	it.each(operations.map((o) => [o.id, o] as const))(
-		"%s sends the method, path and required query of the contract",
+		"%s sends the method, path and every query parameter of the contract",
 		async (id, op) => {
 			const impl = IMPLEMENTATIONS[id];
 			expect(impl, `${id} is not implemented`).toBeDefined();
@@ -418,6 +513,8 @@ describe("contract coverage", () => {
 			for (const name of op.requiredQuery) {
 				expect(seen[0].url.searchParams.has(name), `${id}: query ${name}`).toBe(true);
 			}
+			// Each entry passes every optional filter, so a parameter the SDK cannot send shows up here.
+			expect([...seen[0].url.searchParams.keys()].sort()).toEqual([...op.query].sort());
 			const headers = seen[0].init.headers as Record<string, string>;
 			expect(headers["X-API-Key"]).toBe(API_KEY);
 		},

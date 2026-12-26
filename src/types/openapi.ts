@@ -76,6 +76,12 @@ export interface Applicability {
 	strategy: string;
 }
 
+export interface ApproximateTaxRates {
+	federal: string;
+	municipal: string;
+	state?: string;
+}
+
 export interface BillingPlan {
 	plan: {
 		daily_limit: number | null;
@@ -104,6 +110,7 @@ export interface BillingPlan {
 		stripe_subscription: boolean;
 	};
 	usage: {
+		/** Live (production) companies that were not deleted; test companies are not counted. */
 		active_companies: number;
 		avulso_balance: number;
 		credits_remaining: number;
@@ -112,6 +119,7 @@ export interface BillingPlan {
 		daily_limit: number | null;
 		daily_usage: number;
 		hard_limit: number;
+		/** Live companies the plan allows (999999 means no limit); informative, it blocks no emission. */
 		max_active_companies: number;
 		monthly_allowance: number;
 		period_end?: string;
@@ -172,7 +180,7 @@ export interface CalculateItem {
 	unit?: string;
 	/** Up to 10 decimals. */
 	unitPrice: number;
-	/** Approximate value of the taxes of the item (Lei 12.741/2012), up to 2 decimals. Left out, Corvo fills it from the IBPT table (by NCM and the UF of the issuer); what you send wins. */
+	/** Approximate value of the taxes of the item (Lei 12.741/2012), up to 2 decimals. Left out, Corvo fills it from the IBPT table (by NCM and the UF of the issuer); what you send wins. If the table or the NCM is missing, vTotTrib stays out and the answer warns `IBPT_TABLE_UNAVAILABLE` or `IBPT_NCM_NOT_FOUND`. */
 	vTotTrib?: number;
 }
 
@@ -227,14 +235,18 @@ export interface CancelNfe {
 }
 
 export interface Certificate {
-	companyId: string;
+	/** The company the certificate was uploaded for; null for an office certificate shared by several companies. */
+	companyId: string | null;
 	createdAt: string;
 	fingerprint: string;
 	id: string;
 	issuer: string;
+	/** `company`: the own certificate of the company. `proxy`: an office certificate shared by several companies. */
+	purpose: "company" | "proxy" | (string & {});
 	serialNumber: string;
 	/** For example `active` or `expired`. */
 	status: string;
+	/** The subject of the certificate. For an office certificate only the name of the holder, never the CPF or CNPJ. */
 	subject: string;
 	validFrom: string;
 	validUntil: string;
@@ -277,6 +289,8 @@ export interface CnpjProfile {
 	mei: boolean | null;
 	/** 7-digit IBGE code of the registered address. */
 	municipalityCode: string | null;
+	/** Date the CNPJ opened, when the registry says. */
+	openingDate?: string | null;
 	secondaryCnaes: Array<{
 		code: string;
 		description: string;
@@ -299,8 +313,12 @@ export interface Company {
 	addressState?: string | null;
 	addressStreet?: string | null;
 	addressZip?: string | null;
+	/** The certificate the company issues with: its own or an office certificate. Null when it has none. */
+	certificateId: string | null;
 	createdAt: string;
 	defaultServiceCode?: string | null;
+	/** The DPS series of the company, a number from 1 to 99999. Change it with `PUT /companies/{id}/dps-sequence`, only before the first DPS number is reserved. */
+	dpsSeries: string;
 	environment: "test" | "live";
 	fiscalSchemaVersion: string;
 	id: string;
@@ -309,8 +327,16 @@ export interface Company {
 	/** 7-digit IBGE code. */
 	municipalityCode?: string;
 	municipalReg?: string | null;
+	/** Date the CNPJ opened. Sizes the MEI yearly limit of the first year. Filled from the public CNPJ registry when it is not sent. */
+	openingDate?: string | null;
+	/** When `proxyStatus` was last confirmed. */
+	proxyCheckedAt?: string | null;
+	/** A readable explanation of the last refusal, set while `proxyStatus` is `problem`. Any CPF or CNPJ in it is hidden. */
+	proxyLastError?: string | null;
+	/** Office mode: whether the power of attorney of the office certificate was last seen working (`ok`), refused by the government (`problem`) or not tried yet (`unknown`). Always `unknown` with the own certificate of the company. Filter the list with `?proxyStatus=`. */
+	proxyStatus: "unknown" | "ok" | "problem" | (string & {});
 	sendMunicipalReg?: boolean;
-	/** What is still missing before the company can issue (for example `certificate`). */
+	/** What is still missing before the company can issue, in test and in live (for example `certificate`: no active A1 certificate). */
 	setupGaps: Array<string>;
 	simpleNational: boolean;
 	/** Percent, e.g. "2.00". */
@@ -339,6 +365,33 @@ export interface CompanyAddress {
 	zip?: string;
 }
 
+export interface CompanyBatchItem {
+	/** Simples Nacional only: effective total rate (%) of the DAS. A Simples Nacional row without it fails with SIMPLES_RATE_REQUIRED. */
+	aliquota?: string;
+	/** CNPJ of the company, with or without punctuation. */
+	cnpj: string;
+	/** Tax regime. Omitted: taken from the public CNPJ registry (MEI or Simples Nacional); when the registry does not say, the row fails with REGIME_REQUIRED. */
+	regime?: "MEI" | "Simples Nacional" | "Lucro Presumido" | "Lucro Real";
+}
+
+export interface CompanyBatchResult {
+	created: number;
+	errors: number;
+	exists: number;
+	/** One answer per sent row, in the same order. */
+	results: Array<{
+		/** The CNPJ of the row, digits only. */
+		cnpj: string;
+		/** Why the row failed: `CNPJ_INVALID`, `CNPJ_NOT_FOUND`, `CNPJ_LOOKUP_UNAVAILABLE`, `CNPJ_INACTIVE`, `REGIME_REQUIRED`, `SIMPLES_RATE_REQUIRED`, `MUNICIPALITY_UNKNOWN`, `TAX_REGIME_NOT_SUPPORTED`, `INVALID_DATA`, `QUOTA_EXCEEDED` (the plan limit; the rows after it are not tried), `CERTIFICATE_LINK_FAILED` or `COMPANY_CREATE_FAILED`. */
+		code?: string;
+		/** The company of the row, when it was created (also on `CERTIFICATE_LINK_FAILED`). */
+		companyId?: string;
+		message?: string;
+		/** `created`: the company was registered. `exists`: the workspace already had it, nothing changed. `error`: this row failed, see `code`. */
+		status: "created" | "exists" | "error" | (string & {});
+	}>;
+}
+
 export interface CompleteCustomer {
 	email?: string;
 	name?: string;
@@ -355,14 +408,25 @@ export interface CorrectNfe {
 	correction: string;
 }
 
+export interface CreateCompaniesBatch {
+	/** Office (proxy) certificate every company in the call will issue with. Needs the office mode on and the permission to view certificates. */
+	certificateId?: string;
+	/** Companies to register, at most 100 per call. The public registration data comes from the CNPJ registry. */
+	items: Array<CompanyBatchItem>;
+}
+
 export interface CreateCompany {
 	address?: CompanyAddress;
 	/** Default national service classification (cTribNac, 6 digits). */
 	defaultServiceCode?: string;
+	/** DPS series the company starts with, a number from 1 to 99999. Omitted: the workspace default (2 in office mode, 1 otherwise). */
+	dpsSeries?: string;
 	legalName: string;
 	/** Required IBGE municipality code (7 digits) in test and live. */
 	municipalityCode: string;
 	municipalReg?: string | null;
+	/** Date the CNPJ opened. In the year it opened, the MEI yearly limit is proportional to the months open (the opening month counts in full). Filled from the public CNPJ registry when omitted. */
+	openingDate?: string;
 	/** Send the municipal registration in the DPS. Default false: the Receita rejects it (E0120) when the city has no complementary data for the company. */
 	sendMunicipalReg?: boolean;
 	simpleNational?: boolean;
@@ -450,9 +514,13 @@ export interface CreateServiceFavorite {
 }
 
 export interface CreateServiceTaxProfile {
+	/** Approximate tax load in percent (Lei 12.741/2012, e.g. IBPT). When set, the note carries the amounts per level (`vTotTrib`) instead of `simplesRate`. */
+	approximateTaxRates?: ApproximateTaxRates | null | null;
 	catalogVersion?: string | null;
+	/** cClassTrib (6 digits). Goes together with `cst` and `operationIndicator`. */
 	classCode?: string | null;
 	classificationSource?: string;
+	/** IBS/CBS CST (3 digits). Send CST, `classCode` and `operationIndicator` together or leave all three empty; otherwise 422 (`incomplete_classification`). */
 	cst?: string | null;
 	effectiveFrom: string;
 	effectiveUntil?: string | null;
@@ -460,11 +528,16 @@ export interface CreateServiceTaxProfile {
 	issRate?: string | null;
 	issTaxation?: "NORMAL" | "FIXED" | "EXEMPT" | null | null;
 	issWithholdingDefault?: boolean;
+	/** Municipal tax code (cTribMun) sent in the DPS. It must be registered for the municipality, or the Receita refuses the note (E0314). */
 	municipalServiceCode?: string | null;
 	name: string;
+	/** NBS code (9 digits). */
 	nbsCode?: string | null;
+	/** cIndOp (6 digits). Goes together with `cst` and `classCode`. */
 	operationIndicator?: string | null;
 	operationNature?: "SERVICE" | "GOODS" | "MIXED" | "PARTNER_SALON";
+	/** PIS/Cofins CST sent in the DPS with zeroed amounts: 04, 06, 07, 08, 09, 49 or 99. */
+	pisCofinsCst?: string | null;
 	regimeApplicability?: Array<
 		"MEI" | "SIMPLES_NACIONAL" | "LUCRO_PRESUMIDO" | "LUCRO_REAL" | "OUTRO_REGIME" | "UNKNOWN"
 	>;
@@ -686,6 +759,61 @@ export interface ForeignCustomer {
 	taxId?: string;
 }
 
+export interface ForeignTrade {
+	/** Value of the service in the foreign currency, at most 2 decimals (vServMoeda; vFatura in the NT 009 layout). */
+	amountInCurrency: number;
+	/** Currency of the transaction (tpMoeda): the 3 digit code of the Banco Central do Brasil table. 220 = USD, 978 = EUR, 540 = GBP. */
+	currency: string;
+	/** Number of the exchange contract or of the document that proves the payment (nContCambio, 1 to 20 digits). NT 009 layout only. */
+	exchangeContractNumber?: string;
+	/** Export registration number (nRE; nDUE in the NT 009 layout, 14 characters). Required when temporaryGoodsMovement is 3; not allowed when it is 1. */
+	exportRegistrationNumber?: string;
+	/** Import declaration number (nDI; nDUIMP in the NT 009 layout, 15 characters). Required when temporaryGoodsMovement is 2; not allowed when it is 1. */
+	importDeclarationNumber?: string;
+	/** Number of the invoice or document that proves the transaction (nFatura, 1 to 20 digits). NT 009 layout only. */
+	invoiceNumber?: string;
+	/** Relationship between provider and customer (vincPrest). 0 = Sem vínculo com o Tomador/Prestador; 1 = Controlada; 2 = Controladora; 3 = Coligada; 4 = Matriz; 5 = Filial ou sucursal; 6 = Outro vínculo. */
+	relationship: "0" | "1" | "2" | "3" | "4" | "5" | "6";
+	/** Country where the result of the service happened (cPaisResult), ISO 3166-1 alpha-2. Send it only in the export scenarios where the Sefin requires it (rule E0590). */
+	resultCountry?: string;
+	/** Whether the invoice is shared with the MDIC (mdic). 0 = Não enviar para o MDIC; 1 = Enviar para o MDIC. Sent as 0 when omitted. */
+	sendToMdic?: "0" | "1";
+	/** Service mode (mdPrestacao). 1 = Transfronteiriço; 2 = Consumo no Brasil; 3 = Movimento Temporário de Pessoas Físicas; 4 = Consumo no Exterior; 5 = Consumo concomitante no território nacional e exterior. Mode 5 only exists in the NT 009 layout. */
+	serviceMode: "1" | "2" | "3" | "4" | "5";
+	/** Foreign trade support mechanism used by the provider (mecAFComexP). 01 = Nenhum; 02 = ACC - Adiantamento sobre Contrato de Câmbio - Redução a Zero do IR e do IOF; 03 = ACE - Adiantamento sobre Cambiais Entregues - Redução a Zero do IR e do IOF; 04 = BNDES-Exim Pós-Embarque - Serviços; 05 = BNDES-Exim Pré-Embarque - Serviços; 06 = FGE - Fundo de Garantia à Exportação; 07 = PROEX - Equalização; 08 = PROEX - Financiamento. */
+	supportMechanismProvider: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08";
+	/** Foreign trade support mechanism used by the customer (mecAFComexT). 10 = Material Aeronáutico; 11 = Promoção de Bens no Exterior; 12 = Promoção de Dest. Turísticos Brasileiros; 13 = Promoção do Brasil no Exterior; 14 = Promoção Serviços no Exterior; 15 = RECINE; 16 = RECOPA; 17 = Registro e Manutenção de marcas, patentes e cultivares; 18 = REICOMP; 19 = REIDI; 20 = REPENEC; 21 = REPES; 22 = RETAERO; 23 = RETID; 24 = Royalties, Assistência Técnica, Científica e Assemelhados; 25 = Serviços de avaliação da conformidade vinculados aos Acordos da OMC; 26 = ZPE; 01 = Nenhum; 02 = Adm. Pública e Repr. Internacional; 03 = Aluguéis e Arrend. Mercantil de máquinas, equip., embarc. e aeronaves; 04 = Arrendamento Mercantil de aeronave para empresa de transporte aéreo público; 05 = Comissão a agentes externos na exportação; 06 = Despesas de armazenagem, mov. e transporte de carga no exterior; 07 = Eventos FIFA (subsidiária); 08 = Eventos FIFA; 09 = Fretes, arrendamentos de embarcações ou aeronaves e outros. */
+	supportMechanismTaker:
+		| "10"
+		| "11"
+		| "12"
+		| "13"
+		| "14"
+		| "15"
+		| "16"
+		| "17"
+		| "18"
+		| "19"
+		| "20"
+		| "21"
+		| "22"
+		| "23"
+		| "24"
+		| "25"
+		| "26"
+		| "01"
+		| "02"
+		| "03"
+		| "04"
+		| "05"
+		| "06"
+		| "07"
+		| "08"
+		| "09";
+	/** Link to a temporary movement of goods (movTempBens). 1 = Não; 2 = Vinculada - Declaração Única de Importação; 3 = Vinculada - Declaração Única de Exportação. */
+	temporaryGoodsMovement: "1" | "2" | "3";
+}
+
 export interface GetDownloadUrl {
 	format: "pdf" | "xml";
 }
@@ -842,6 +970,8 @@ export interface IntegrationOperationDetail {
 	operationKey: string;
 	paidAt: string | null;
 	provider: string;
+	/** True when the platform names a subscription that always bills the same customer: once an invoice goes out for this sale, Corvo remembers the customer for the next charges of that subscription. */
+	remembersCustomer: boolean;
 	/** Whether the invoice would be e-mailed to the customer. */
 	sendEmail: boolean;
 	service: {
@@ -919,6 +1049,8 @@ export interface Invoice {
 	/** Gross amount in BRL (2 decimals). */
 	amount: number;
 	authorizedAt: string | null;
+	/** Who asked for the note: only the kind of requester and a label, never the id of a user or an API key. */
+	authorizedBy: InvoiceRequester | null | null;
 	/** Justification given when the cancellation was requested */
 	cancellationDescription?: string | null;
 	/** Reason given when the cancellation was requested */
@@ -927,6 +1059,8 @@ export interface Invoice {
 	cancellationRequestedAt?: string | null;
 	/** When the invoice reached cancelled */
 	cancelledAt?: string | null;
+	/** The certificate that signed the last attempt that reached the government (an office certificate in the office mode). Null when none yet, or for a simulated note. Never carries the holder tax id. */
+	certificate: SigningCertificate | null | null;
 	companyId: string;
 	competenceDate: string;
 	createdAt: string;
@@ -997,6 +1131,11 @@ export interface Invoice {
 	/** The kind of note. Always `nfse` here; NF-e and NFC-e answer `nfe` and `nfce`. */
 	type: "nfse";
 	updatedAt: string;
+	/** Only on the answer that issues the note, when it passes the yearly MEI limit. The note is issued all the same. */
+	warnings?: Array<{
+		code: "MEI_LIMIT_EXCEEDED" | "MEI_LIMIT_TOLERANCE_EXCEEDED" | (string & {});
+		message: string;
+	}>;
 }
 
 export interface InvoiceBatch {
@@ -1083,15 +1222,32 @@ export interface InvoiceCalculation {
 }
 
 export interface InvoiceCustomer {
-	address?: CustomerAddress;
+	address?: InvoiceCustomerAddress;
 	/** Where the invoice is e-mailed when `email` is true. */
 	email?: string;
 	/** Customer outside Brazil. Cannot be sent with taxId (CPF/CNPJ) or address; name is then required. It does not declare a service export: the invoice keeps its tax treatment. */
 	foreign?: ForeignCustomer;
-	/** Customer name. May be omitted when the customer was already saved: the name is filled from the CPF/CNPJ. */
+	/** Customer name. May be omitted only when the customer was already saved: the name is then filled from the CPF/CNPJ. Otherwise it is required (422 customer.name). */
 	name?: string;
 	/** CPF (11 digits) or CNPJ (14 digits), punctuation optional. */
 	taxId?: string;
+}
+
+export interface InvoiceCustomerAddress {
+	city?: string;
+	/** IBGE code of the customer city, 7 digits (DPS cMun). Required when the ISS is withheld. */
+	cityCode?: string;
+	complement?: string | null;
+	country?: string;
+	/** District (DPS xBairro). Required when the ISS is withheld. */
+	district?: string;
+	/** Incidence municipality (7 digits, IBGE code), when known. Used as the city code when `cityCode` is not sent. */
+	municipalityCode?: string;
+	/** Street number (DPS nro). Required when the ISS is withheld. */
+	number?: string;
+	state?: string;
+	street?: string;
+	zip?: string;
 }
 
 export interface InvoiceDownloadUrl {
@@ -1140,6 +1296,13 @@ export interface InvoiceOverview {
 	to: string;
 }
 
+export interface InvoiceRequester {
+	/** A readable name of the kind. */
+	label: string;
+	/** The kind of requester. */
+	type: string;
+}
+
 export interface InvoiceReviewResult {
 	/** One entry per distinct id sent, in the order sent. */
 	results: Array<
@@ -1162,6 +1325,8 @@ export interface InvoiceService {
 	description?: string;
 	/** RTC fiscal classification for the service. Optional; passed through to the fiscal engine. */
 	fiscal?: ServiceFiscal;
+	/** Foreign trade data (DPS serv/comExt). Required when `customer.foreign` is sent: without it the Sefin rejects the invoice with E0330, so the API answers 422 before queueing. */
+	foreignTrade?: ForeignTrade;
 	/** Place of service (7 digits). Inherits company.municipalityCode when omitted. */
 	municipalityCode?: string;
 	/** Service profile id (UUID). Optional fiscal classification profile. */
@@ -1175,15 +1340,63 @@ export interface InvoiceSummary {
 	amount: string | null;
 	companyId: string;
 	createdAt: string;
+	/** Who the note is for; null on a sale to an unidentified consumer. */
+	customerName: string | null;
+	/** The service (NFS-e) or the first item (NF-e, NFC-e). */
+	description: string | null;
 	environment: "test" | "live";
+	/** Only on `rejected`, `denied` and `failed`. */
+	errorCode: string | null;
+	errorMessage: string | null;
 	externalId: string | null;
 	id: string;
 	issuedAt: string | null;
+	/** NF-e and NFC-e only. */
+	itemCount: number | null;
 	/** NFS-e number or NF-e number. */
 	number: number | null;
+	/** NFS-e only: what the national portal says of the note. */
+	portalFlag: string | null;
+	scheduledFor: string | null;
 	/** The state, in the vocabulary of the type (NFS-e or NF-e statuses). */
 	status: string;
 	type: "nfse" | "nfe" | "nfce";
+}
+
+export interface MeiLimit {
+	/** False when the current fiscal profile of the company is not MEI: only `applicable` and `year` come back. */
+	applicable: boolean;
+	/** Yearly limit in reais (`MEI_ANNUAL_LIMIT`, 81000 by default). Proportional in the year the company opened. */
+	limit?: number;
+	/** NF-e and NFC-e issued outside Corvo only count when typed in manually. */
+	note?: string;
+	openingDate?: string | null;
+	/** Of the limit, one decimal. */
+	percentUsed?: number;
+	/** True in the year the company opened: `limit / 12 x months open`, the opening month counting in full. */
+	proportional?: boolean;
+	/** Up to the limit; 0 once it is passed. */
+	remaining?: number;
+	revenue?: {
+		/** NFS-e, NF-e and NFC-e issued by Corvo, authorized and not cancelled. */
+		corvo: number;
+		/** What was typed as billed outside Corvo. */
+		manual: number;
+		/** NFS-e issued outside Corvo that the national portal shows, minus the ones the portal cancelled. */
+		portal: number;
+		total: number;
+	};
+	/** `near` from 80% of the limit, `exceeded` above 100%, `tolerance_exceeded` above 120%. */
+	status?: "ok" | "near" | "exceeded" | "tolerance_exceeded" | (string & {});
+	/** Up to this value (20% above the limit) the MEI pays tax on the excess and becomes ME the next year. Above it the exclusion is retroactive to January. */
+	toleranceLimit?: number;
+	year: number;
+}
+
+export interface MeiLimitWarning {
+	code: "MEI_LIMIT_EXCEEDED" | "MEI_LIMIT_TOLERANCE_EXCEEDED" | (string & {});
+	/** Plain text in Portuguese and English with the amounts. Never blocks the note. */
+	message: string;
 }
 
 export interface MunicipalityAgreement {
@@ -1378,6 +1591,8 @@ export interface NfeAccepted {
 		| "cancelled"
 		| "discarded";
 	type: "nfe" | "nfce";
+	/** Only when the note passes the yearly MEI limit. The note is issued all the same. */
+	warnings?: Array<MeiLimitWarning>;
 }
 
 export interface NfeAddress {
@@ -1421,6 +1636,13 @@ export interface NfeEvent {
 	updatedAt: string;
 	/** The SEFAZ reason, as it came. */
 	xMotivo: string | null;
+}
+
+export interface NfeIntermediary {
+	/** CNPJ of the platform (marketplace) where the sale was made. */
+	cnpj: string;
+	/** `idCadIntTran`: the name or id of the seller registered on the platform. */
+	id: string;
 }
 
 export interface NfeInutilization {
@@ -1483,7 +1705,7 @@ export interface NfeItem {
 	unit: string;
 	/** Up to 10 decimals. */
 	unitPrice: number;
-	/** Approximate value of the taxes of the item (Lei 12.741/2012), up to 2 decimals. Left out, Corvo fills it from the IBPT table (by NCM and the UF of the issuer); what you send wins. */
+	/** Approximate value of the taxes of the item (Lei 12.741/2012), up to 2 decimals. Left out, Corvo fills it from the IBPT table (by NCM and the UF of the issuer); what you send wins. If the table or the NCM is missing, vTotTrib stays out and the answer warns `IBPT_TABLE_UNAVAILABLE` or `IBPT_NCM_NOT_FOUND`. */
 	vTotTrib?: number;
 }
 
@@ -1505,6 +1727,18 @@ export interface NfeItemTax {
 	vICMSSTRet?: number;
 	/** CSOSN 500, informational: ICMS of the substitute. */
 	vICMSSubstituto?: number;
+}
+
+export interface NfeMarketplace {
+	/** CNPJ of the platform, 14 characters without punctuation. */
+	cnpj: string;
+	companyId: string;
+	createdAt: string;
+	id: string;
+	/** How you call it, e.g. "TikTok Shop". */
+	name: string;
+	/** Your store id on the platform (NF-e `idCadIntTran`). */
+	storeId: string;
 }
 
 export interface NfeNumberGap {
@@ -1576,6 +1810,10 @@ export interface NfeRequest {
 	companyId: string;
 	externalId?: string;
 	finNfe?: 1;
+	/** Buyer presence (`indPres`): 1 in person, 2 internet, 3 phone, 4 delivery, 5 in person outside the store, 9 other non-presential. Defaults to 2 with an `intermediary`, else 1. A non-presential sale (2, 3, 4, 9) carries `indIntermed`: 1 with an `intermediary`, else 0 (own site or channel). `indPres` 0 (NF-e that is not a sale, such as an adjustment) is not supported. */
+	indPres?: 1 | 2 | 3 | 4 | 5 | 9;
+	/** Sale made on a third-party platform (marketplace such as TikTok Shop): `indIntermed` 1 and `infIntermed` with the CNPJ of the platform and the id of the seller there. Not with `indPres` 5 (rule B25c-20). */
+	intermediary?: NfeIntermediary | null | null;
 	items: Array<NfeItem>;
 	/** Defaults to the one of the company. */
 	natOp?: string;
@@ -1641,6 +1879,8 @@ export interface NfeValidation {
 	/** The key the next NF-e would get. The number is only read, not reserved, and `cNF` is random, so a real emission gets another key. */
 	accessKeyPreview: string;
 	valid: true;
+	/** Only when the note would pass the yearly MEI limit. It never blocks the note. */
+	warnings?: Array<MeiLimitWarning>;
 	/** The preview XML with a placeholder signature. Only with `includeXml=true`. */
 	xml?: string;
 }
@@ -1829,6 +2069,22 @@ export interface ProductCalculation {
 	warnings: Array<CalculationWarning>;
 }
 
+export interface ProxyCertificate {
+	/** How many companies issue with this certificate. */
+	companiesCount: number;
+	createdAt: string;
+	holderKind: "cpf" | "cnpj" | "unknown" | (string & {});
+	/** The name of the certificate holder, never the CPF or CNPJ. */
+	holderName: string;
+	id: string;
+	issuer: string;
+	purpose: "proxy" | (string & {});
+	serialNumber: string;
+	status: "active" | "expired" | "revoked" | (string & {});
+	validFrom: string;
+	validUntil: string;
+}
+
 export interface PurchasePreview {
 	totalCents: number;
 	unitPriceCents: number;
@@ -1840,6 +2096,7 @@ export interface PutRules {
 }
 
 export interface QuotaStatus {
+	/** Companies of the workspace in the live (production) environment that were not deleted. Test (homologação) companies are not counted, whatever their status. It is informative: it does not block an emission. */
 	activeCompanies: number;
 	avulsoBalance: number;
 	canEmit: boolean;
@@ -1848,6 +2105,7 @@ export interface QuotaStatus {
 	creditsUsed: number;
 	dailyLimit: number | null;
 	dailyUsage: number;
+	/** Live companies the plan allows (999999 means no limit). The plan of a workspace with only avulso credits is the free one (1). It is informative: no emission is refused for exceeding it. */
 	maxActiveCompanies: number;
 	monthlyAllowance: number;
 	periodEnd: string | null;
@@ -1866,6 +2124,13 @@ export interface RegistryWarning {
 	code: "TAX_REGIME_REGISTRY_MISMATCH" | "MEI_MUNICIPALITY_MISMATCH";
 	message: string;
 }
+
+export type ReplacedProxyCertificate = ProxyCertificate & {
+	/** True when the new certificate belongs to a different holder than the old one: check that the power of attorney also covers it. */
+	holderChanged: boolean;
+	/** How many companies moved to the new certificate. */
+	movedCompanies: number;
+};
 
 export interface RequestInvoiceEmail {
 	/** Send to this address instead of the customer e-mail on the invoice. */
@@ -1911,14 +2176,41 @@ export interface SavedCustomer {
 	address: CustomerAddress | null | null;
 	createdAt: string;
 	email: string | null;
+	foreign?: SavedForeignCustomer | null | null;
+	/** Identifier of the saved customer; use it in `/customers/{id}` for a customer abroad. */
+	id: string;
 	/** 1 contributor, 2 exempt, 9 non-contributor. */
 	indIeDest: 1 | 2 | 9 | null | null;
 	lastUsedAt: string;
 	name: string;
 	stateRegistration: string | null;
-	/** CPF or CNPJ, digits only. */
-	taxId: string;
+	/** CPF or CNPJ, digits only. Null for a customer abroad (see `foreign`). */
+	taxId: string | null;
 	updatedAt: string;
+}
+
+export interface SavedForeignCustomer {
+	city: string;
+	complement?: string;
+	/** ISO 3166-1 alpha-2, never BR. */
+	country: string;
+	district: string;
+	/** Why the customer has no NIF (DPS cNaoNIF). */
+	noTaxIdReason?: "exempt" | "not_required" | (string & {});
+	number: string;
+	postalCode: string;
+	region: string;
+	street: string;
+	/** Tax id in the customer country (NIF). */
+	taxId?: string;
+}
+
+export interface SaveNfeMarketplace {
+	/** CNPJ of the platform; punctuation is accepted. */
+	cnpj: string;
+	name: string;
+	/** Your store id on the platform (idCadIntTran). */
+	storeId: string;
 }
 
 export interface Schedule {
@@ -1992,7 +2284,7 @@ export interface ServiceFavorite {
 export interface ServiceFiscal {
 	/** Tax classification code — cClassTrib (6 digits, [0-9]{6}). */
 	classCode?: string;
-	/** Municipal tax code — cTribMun (3 digits, [0-9]{3}). */
+	/** IBS/CBS tax situation code — CST (3 digits, [0-9]{3}). Send it together with `classCode` and `operationIndicator`. */
 	cst?: string;
 	/** NBS code (9 digits, [0-9]{9}). */
 	nbsCode?: string;
@@ -2007,6 +2299,10 @@ export interface ServiceSnapshot {
 	fiscal?: {
 		[key: string]: string;
 	};
+	/** Foreign trade data sent in the DPS (serv/comExt): serviceMode, relationship, currency, amountInCurrency, supportMechanismProvider, supportMechanismTaker, temporaryGoodsMovement and the optional fields. */
+	foreignTrade?: {
+		[key: string]: unknown;
+	};
 	municipalityCode: string;
 	/** Complementary information printed on the invoice (DPS xInfComp). */
 	notes?: string;
@@ -2016,6 +2312,11 @@ export interface ServiceSnapshot {
 }
 
 export interface ServiceTaxProfile {
+	approximateTaxRates: {
+		federal: string;
+		municipal: string;
+		state?: string;
+	} | null;
 	catalogVersion: string | null;
 	classCode: string | null;
 	classificationSource: string;
@@ -2036,6 +2337,7 @@ export interface ServiceTaxProfile {
 	nbsCode: string | null;
 	operationIndicator: string | null;
 	operationNature: "SERVICE" | "GOODS" | "MIXED" | "PARTNER_SALON";
+	pisCofinsCst: string | null;
 	regimeApplicability: Array<
 		"MEI" | "SIMPLES_NACIONAL" | "LUCRO_PRESUMIDO" | "LUCRO_REAL" | "OUTRO_REGIME" | "UNKNOWN"
 	>;
@@ -2048,7 +2350,30 @@ export interface ServiceTaxProfile {
 
 export interface SetDpsSequence {
 	/** The number of the last DPS the company already issued in this series (see the DPS number in the last note, PDF or XML). The next note uses the following number. */
-	lastNumber: number;
+	lastNumber?: number;
+	/** The DPS series, a number from 1 to 99999 without leading zeros. It only changes before the company reserves its first DPS number in this environment (otherwise DPS_SERIES_LOCKED). The numbering of the new series starts from scratch. */
+	series?: string;
+}
+
+export interface SetMeiManualRevenue {
+	/** Reais billed outside Corvo in the year (0 clears it). */
+	amount: number;
+	year: number;
+}
+
+export interface Settings {
+	/** The series new companies start with, set by you. Null: the default of the mode. */
+	defaultDpsSeries: string | null;
+	/** The series a new company really gets: `defaultDpsSeries`, else the default of the mode (2 in the office mode, 1 otherwise). */
+	effectiveDefaultDpsSeries: string;
+	/** Whether the workspace is in the office mode: companies issue with a certificate shared by the office. */
+	proxyMode: boolean;
+	/** Whether this installation lets the office mode be turned on (`NFSE_PROXY_MODE_ENABLED`). */
+	proxyModeAvailable: boolean;
+}
+
+export interface SigningCertificate {
+	id: string;
 }
 
 export interface SubstituteInvoice {
@@ -2079,11 +2404,15 @@ export interface UpdateAccountantPackage {
 
 export interface UpdateCompany {
 	address?: CompanyAddress | null | null;
+	/** The certificate the company issues with, from the workspace (an office certificate or its own). Null detaches the company. Needs the permission to view certificates as well. */
+	certificateId?: string | null;
 	/** Default cTribNac. Null removes the default; omission preserves it. */
 	defaultServiceCode?: string | null;
 	legalName?: string;
 	municipalityCode?: string;
 	municipalReg?: string | null;
+	/** Date the CNPJ opened (YYYY-MM-DD). In the year it opened, the MEI yearly limit is proportional to the months open. Null removes it (the full limit is used). */
+	openingDate?: string | null;
 	/** Send the municipal registration in the DPS. */
 	sendMunicipalReg?: boolean;
 	simpleNational?: boolean;
@@ -2158,9 +2487,13 @@ export interface UpdateSchedule {
 }
 
 export interface UpdateServiceTaxProfile {
+	/** Approximate tax load in percent (Lei 12.741/2012, e.g. IBPT). When set, the note carries the amounts per level (`vTotTrib`) instead of `simplesRate`. */
+	approximateTaxRates?: ApproximateTaxRates | null | null;
 	catalogVersion?: string | null;
+	/** cClassTrib (6 digits). Goes together with `cst` and `operationIndicator`. */
 	classCode?: string | null;
 	classificationSource?: string;
+	/** IBS/CBS CST (3 digits). Send CST, `classCode` and `operationIndicator` together or leave all three empty; otherwise 422 (`incomplete_classification`). */
 	cst?: string | null;
 	effectiveFrom?: string;
 	effectiveUntil?: string | null;
@@ -2168,11 +2501,16 @@ export interface UpdateServiceTaxProfile {
 	issRate?: string | null;
 	issTaxation?: "NORMAL" | "FIXED" | "EXEMPT" | null | null;
 	issWithholdingDefault?: boolean;
+	/** Municipal tax code (cTribMun) sent in the DPS. It must be registered for the municipality, or the Receita refuses the note (E0314). */
 	municipalServiceCode?: string | null;
 	name?: string;
+	/** NBS code (9 digits). */
 	nbsCode?: string | null;
+	/** cIndOp (6 digits). Goes together with `cst` and `classCode`. */
 	operationIndicator?: string | null;
 	operationNature?: "SERVICE" | "GOODS" | "MIXED" | "PARTNER_SALON";
+	/** PIS/Cofins CST sent in the DPS with zeroed amounts: 04, 06, 07, 08, 09, 49 or 99. */
+	pisCofinsCst?: string | null;
 	regimeApplicability?: Array<
 		"MEI" | "SIMPLES_NACIONAL" | "LUCRO_PRESUMIDO" | "LUCRO_REAL" | "OUTRO_REGIME" | "UNKNOWN"
 	>;
@@ -2183,14 +2521,21 @@ export interface UpdateServiceTaxProfile {
 	};
 }
 
+export interface UpdateTenantSettings {
+	/** DPS series new companies start with, a number from 1 to 99999. null goes back to the default (2 in office mode, 1 otherwise). */
+	defaultDpsSeries?: string | null;
+	/** Turns the office mode on or off. Turning it on needs the feature to be available on the installation (PROXY_MODE_UNAVAILABLE otherwise); turning it off is refused while companies still issue with an office certificate (PROXY_MODE_IN_USE). */
+	proxyMode?: boolean;
+}
+
 export interface UpsertFiscalProfile {
 	/** When true the new validity period is recorded as approved by the acting user. */
 	confirm?: boolean;
 	ibsCbsRegularFrom?: string | null;
 	ibsCbsRegularOption?: boolean;
 	simpleNational?: boolean;
-	/** How a ME/EPP apportions federal and municipal taxes (DPS regApTribSN). Only SN (1) is supported; omit it for MEI. ISS_MUNICIPAL and REGULAR (above a sublimit) are refused. */
-	simplesApuracao?: "SN" | null | null;
+	/** How a ME/EPP apportions federal and municipal taxes (DPS regApTribSN). SN (1): everything in the DAS. ISS_MUNICIPAL (2): above the ISS sublimit, the ISS follows the municipal rate, so the service tax profile needs issRate. REGULAR (3) is refused. Omit it for MEI. */
+	simplesApuracao?: "SN" | "ISS_MUNICIPAL" | null | null;
 	/** Special tax regime (regEspTrib, RTC v1.01): 0 Nenhum, 1 Ato Cooperado, 2 Estimativa, 3 Microempresa Municipal, 4 Notário ou Registrador, 5 Profissional Autônomo, 6 Sociedade de Profissionais. Null means none. */
 	specialTaxRegime?: "0" | "1" | "2" | "3" | "4" | "5" | "6" | null | null;
 	/** Tax regime for the new validity period. */

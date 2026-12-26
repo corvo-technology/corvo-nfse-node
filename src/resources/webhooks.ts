@@ -46,6 +46,10 @@ class DeliveriesResource {
 		return {
 			hours: params.hours,
 			environment: params.environment,
+			invoice_id: params.invoiceId,
+			document_id: params.documentId,
+			event_type: params.eventType,
+			status: params.status,
 			limit: params.limit,
 			cursor: params.cursor,
 		};
