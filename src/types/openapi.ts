@@ -599,6 +599,14 @@ export interface CreateWebhookConfig {
 	url: string;
 }
 
+export interface CreateWorkspace {
+	/** Your own reference for the workspace (printable characters), unique among the workspaces of your plan */
+	externalId?: string;
+	/** Notes per billing period; absent or null = no limit */
+	monthlyLimit?: number | null;
+	name: string;
+}
+
 export interface CreditBalance {
 	/** Loose (one-off) notes bought separately. */
 	avulsoBalance: number;
@@ -622,7 +630,7 @@ export interface CreditTransaction {
 	planIdSnapshot?: string;
 	relatedTransactionId?: string;
 	reservedInvoiceId?: string;
-	source?: "subscription" | "avulso" | "bonus";
+	source?: "subscription" | "avulso" | "bonus" | "shared";
 	tenantId: string;
 	type:
 		| "purchase"
@@ -2111,7 +2119,14 @@ export interface QuotaStatus {
 	periodEnd: string | null;
 	periodStart: string | null;
 	/** Why `canEmit` is false. */
-	reason?: "no_credits" | "daily_limit_exceeded" | "company_limit_exceeded" | "plan_blocked";
+	reason?:
+		| "no_credits"
+		| "daily_limit_exceeded"
+		| "company_limit_exceeded"
+		| "plan_blocked"
+		| "workspace_limit_reached";
+	/** Present when the workspace spends the notes of another workspace; the figures are its own. */
+	shared?: boolean;
 }
 
 export interface RecurrenceOptions {
@@ -2528,6 +2543,14 @@ export interface UpdateTenantSettings {
 	proxyMode?: boolean;
 }
 
+export interface UpdateWorkspace {
+	/** Your own reference for the workspace (printable characters), unique among the workspaces of your plan */
+	externalId?: string;
+	/** Notes per billing period; absent = unchanged, null removes the limit */
+	monthlyLimit?: number | null;
+	name?: string;
+}
+
 export interface UpsertFiscalProfile {
 	/** When true the new validity period is recorded as approved by the acting user. */
 	confirm?: boolean;
@@ -2573,9 +2596,7 @@ export interface WebhookDelivery {
 	invoiceId?: string;
 	lastError?: string;
 	nextRetryAt?: string;
-	payload?: {
-		[key: string]: unknown;
-	};
+	payload?: WebhookEvent;
 	responseBody?: string;
 	retryCount: number;
 	status: "pending" | "sent" | "delayed" | "failed" | "manual_retry";
@@ -2583,6 +2604,21 @@ export interface WebhookDelivery {
 	tenantId: string;
 	url: string;
 	webhookConfigId: string;
+	/** Only on a delivery to your webhooks for an event of a workspace that uses your plan: that workspace. */
+	workspaceId?: string;
+}
+
+export interface WebhookEvent {
+	createdAt: string;
+	data: {
+		[key: string]: unknown;
+	};
+	environment: "test" | "live";
+	id: string;
+	/** One of `WebhookEventType`, or `webhook.test`. */
+	type: string;
+	/** The workspace where the event happened. Always sent; absent only on events stored before contract 0.7.0. */
+	workspaceId?: string;
 }
 
 export type WebhookEventType =
@@ -2670,4 +2706,41 @@ export interface WithholdingRates {
 	inss?: string;
 	irrf?: string;
 	pis?: string;
+}
+
+export interface Workspace {
+	createdAt: string;
+	/** Your own reference. */
+	externalId: string | null;
+	/** Send it in the `Corvo-Workspace` header. */
+	id: string;
+	/** Notes per billing period; null = no limit. */
+	monthlyLimit: number | null;
+	name: string;
+	/** Notes left under `monthlyLimit`; null without a limit. */
+	remaining: number | null;
+	/** Notes used in the current billing period. */
+	used: number;
+}
+
+export interface WorkspaceUsageReport {
+	/** Notes of the plan in the period; null with the key of a workspace that uses another one. */
+	included: number | null;
+	periodEnd: string;
+	periodStart: string;
+	remaining: number | null;
+	/** Notes used in the period, all rows together. */
+	used: number;
+	workspaces: Array<WorkspaceUsageRow>;
+}
+
+export interface WorkspaceUsageRow {
+	externalId: string | null;
+	id: string;
+	/** True for the workspace of the plan itself. */
+	isPrincipal: boolean;
+	monthlyLimit: number | null;
+	name: string;
+	remaining: number | null;
+	used: number;
 }

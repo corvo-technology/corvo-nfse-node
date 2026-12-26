@@ -1,6 +1,7 @@
 import type {
 	CreateWebhookConfig,
 	WebhookDelivery as WebhookDeliverySchema,
+	WebhookEvent as WebhookEventSchema,
 	WebhookEventType,
 	Webhook as WebhookSchema,
 	WebhookStats,
@@ -64,7 +65,16 @@ export type WebhookEvent = WebhookEventType;
 export type Webhook = WebhookSchema;
 export type WebhookWithSecret = WebhookWithSecretSchema;
 export type WebhookCreateParams = CreateWebhookConfig;
-export type WebhookDelivery = WebhookDeliverySchema;
+/**
+ * The JSON body Corvo posts to your endpoint. `workspaceId` is the workspace where the event
+ * happened (absent only on events stored before contract 0.7.0).
+ */
+export type WebhookEventPayload = WebhookEventSchema;
+
+/** `workspaceId` is only set on a delivery for an event of a workspace that uses your plan. */
+export type WebhookDelivery = Omit<WebhookDeliverySchema, "payload"> & {
+	payload?: WebhookEventPayload & Record<string, unknown>;
+};
 export type WebhookDeliveryStats = WebhookStats;
 export type WebhookTestResult = WebhookTestResultSchema;
 

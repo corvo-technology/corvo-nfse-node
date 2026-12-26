@@ -1,5 +1,6 @@
 import type { Result } from "../error";
 import type { DownloadedFile, HttpTransport } from "../transport";
+import type { CallOptions } from "../types/common";
 import type { InvoicePackageSummary } from "../types/invoice";
 
 export interface InvoicePackageDownloadParams {
@@ -14,11 +15,16 @@ export class InvoicePackageResource {
 	constructor(private readonly http: HttpTransport) {}
 
 	/** Count and total of the month package, without building it. */
-	summary(companyId: string, month: string): Promise<Result<InvoicePackageSummary>> {
+	summary(
+		companyId: string,
+		month: string,
+		options: CallOptions = {},
+	): Promise<Result<InvoicePackageSummary>> {
 		return this.http.request<InvoicePackageSummary>({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(companyId)}/invoice-package/summary`,
 			query: { month },
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -30,11 +36,13 @@ export class InvoicePackageResource {
 	download(
 		companyId: string,
 		params: InvoicePackageDownloadParams,
+		options: CallOptions = {},
 	): Promise<Result<DownloadedFile>> {
 		return this.http.requestRaw({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(companyId)}/invoice-package`,
 			query: { month: params.month, include: params.include?.join(",") },
+			workspaceId: options.workspaceId,
 		});
 	}
 }

@@ -1,5 +1,6 @@
 import type { Result } from "../error";
 import type { HttpTransport } from "../transport";
+import type { CallOptions } from "../types/common";
 import type {
 	AccountantSendOutcome,
 	AccountantSendParams,
@@ -14,10 +15,11 @@ export class AccountantPackageResource {
 	constructor(private readonly http: HttpTransport) {}
 
 	/** Accountant e-mail of the monthly package. */
-	get(companyId: string): Promise<Result<AccountantSettingsResult>> {
+	get(companyId: string, options: CallOptions = {}): Promise<Result<AccountantSettingsResult>> {
 		return this.http.request<AccountantSettingsResult>({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(companyId)}/accountant-package`,
+			workspaceId: options.workspaceId,
 		});
 	}
 
@@ -25,28 +27,36 @@ export class AccountantPackageResource {
 	update(
 		companyId: string,
 		params: AccountantUpdateParams,
+		options: CallOptions = {},
 	): Promise<Result<AccountantSettingsUpdateResult>> {
 		return this.http.request<AccountantSettingsUpdateResult>({
 			method: "PUT",
 			path: `/companies/${encodeURIComponent(companyId)}/accountant-package`,
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** Send the package of a month (`YYYY-MM`) to the accountant now. */
-	send(companyId: string, params: AccountantSendParams): Promise<Result<AccountantSendOutcome>> {
+	send(
+		companyId: string,
+		params: AccountantSendParams,
+		options: CallOptions = {},
+	): Promise<Result<AccountantSendOutcome>> {
 		return this.http.request<AccountantSendOutcome>({
 			method: "POST",
 			path: `/companies/${encodeURIComponent(companyId)}/accountant-package/send`,
 			body: params,
+			workspaceId: options.workspaceId,
 		});
 	}
 
 	/** Last 12 attempts to send the package to the accountant. */
-	listSends(companyId: string): Promise<Result<AccountantSendRecord[]>> {
+	listSends(companyId: string, options: CallOptions = {}): Promise<Result<AccountantSendRecord[]>> {
 		return this.http.request<AccountantSendRecord[]>({
 			method: "GET",
 			path: `/companies/${encodeURIComponent(companyId)}/accountant-package/sends`,
+			workspaceId: options.workspaceId,
 		});
 	}
 }

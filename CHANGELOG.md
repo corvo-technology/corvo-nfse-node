@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.0 (2026-12-25)
+
+Updates the SDK to the public API contract 0.7.0 (`spec/openapi.json`, 128 operations): workspaces. No method was removed or renamed, and a client without `workspaceId` sends the same requests as before. Needs an API that serves contract 0.7.0.
+
+### Added
+
+- `workspaces.create/list/iterate/get/update/usage`, with `Idempotency-Key` on `create`. In `update`, `monthlyLimit: null` removes the limit and leaving it out keeps it.
+- The `Corvo-Workspace` header as `workspaceId`: a client option, a per-call option (`CallOptions`) on every operation that accepts it, and `corvo.withWorkspace(id)`. An empty id throws instead of falling back to the workspace of the key.
+- `workspaceId` on webhook events (new type `WebhookEventPayload`) and on `WebhookDelivery`.
+- `QuotaStatus` gains `shared` and the reason `workspace_limit_reached`; `CreditTransaction.source` gains `shared`.
+- New error codes reach `CorvoApiError.code` like any other: `ERROR_WORKSPACE_*` and `ERROR_ACCOUNT_DELETION_PENDING`.
+
+### Type changes to check when upgrading
+
+- `WebhookDelivery.payload` is now `WebhookEventPayload & Record<string, unknown>` (it was `Record<string, unknown>`): reading it keeps working, but a payload built by hand (test mocks) needs the event fields.
+- An exhaustive `switch` over `QuotaStatus.reason` or `CreditTransaction.source` needs the new value.
+
 ## 0.6.0 (2026-12-25)
 
 Updates the SDK to the public API contract 0.6.0 (`spec/openapi.json`, 123 operations), covering 0.5.0, 0.6.0 and the unreleased additions. No method was removed or renamed.

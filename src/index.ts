@@ -12,7 +12,16 @@ export {
 export { CorvoWebhooks } from "./webhooks";
 export type { DownloadedFile, Query, TransportOptions, Unwrap } from "./transport";
 
-export type { Paginated, Pagination } from "./types/common";
+export type { CallOptions, Paginated, Pagination } from "./types/common";
+export type {
+	Workspace,
+	WorkspaceCreateOptions,
+	WorkspaceCreateParams,
+	WorkspaceListParams,
+	WorkspaceUpdateParams,
+	WorkspaceUsageReport,
+	WorkspaceUsageRow,
+} from "./types/workspace";
 export type {
 	AccountantSendOutcome,
 	AccountantSendParams,
@@ -177,6 +186,7 @@ export {
 	type WebhookDeliveryListParams,
 	type WebhookDeliveryStats,
 	type WebhookEvent,
+	type WebhookEventPayload,
 	type WebhookListParams,
 	type WebhookTestResult,
 	type WebhookWithSecret,
